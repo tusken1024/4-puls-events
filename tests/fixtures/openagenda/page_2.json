@@ -1,0 +1,73 @@
+{
+  "total_count": 3,
+  "results": [
+    {
+      "uid": "95422411",
+      "slug": "atelier-pour-adultes-papiers-a-la-colle",
+      "canonicalurl": "https://openagenda.com/jardins-ouverts-2026/events/atelier-pour-adultes-papiers-a-la-colle",
+      "title_fr": "Atelier pour adultes : papiers à la colle",
+      "description_fr": "Technique de décoration du papier",
+      "longdescription_fr": "<p>Une manière traditionnelle de décorer un papier : la technique <strong>à la colle</strong>.</p>",
+      "conditions_fr": "5 € par personne",
+      "keywords_fr": [
+        "atelier",
+        "papier",
+        "couleur"
+      ],
+      "image": "https://img.openagenda.com/main/2f3aa0bb93564d1fa84b56491d494810.base.image.jpg",
+      "imagecredits": "Ville de Brunoy",
+      "thumbnail": "https://img.openagenda.com/main/2f3aa0bb93564d1fa84b56491d494810.thumb.image.jpg",
+      "originalimage": "https://img.openagenda.com/main/2f3aa0bb93564d1fa84b56491d494810.full.image.jpg",
+      "updatedat": "2026-06-23T13:58:27+00:00",
+      "daterange_fr": "2 juillet et 22 août",
+      "firstdate_begin": "2026-07-02T15:30:00+00:00",
+      "firstdate_end": "2026-07-02T17:30:00+00:00",
+      "lastdate_begin": "2026-08-22T13:00:00+00:00",
+      "lastdate_end": "2026-08-22T15:00:00+00:00",
+      "timings": "[{\"end\": \"2026-07-02T19:30:00+02:00\", \"begin\": \"2026-07-02T17:30:00+02:00\"}, {\"end\": \"2026-08-22T17:00:00+02:00\", \"begin\": \"2026-08-22T15:00:00+02:00\"}]",
+      "accessibility": "hi;mi",
+      "accessibility_label_fr": [
+        "handicap auditif",
+        "handicap moteur"
+      ],
+      "location_uid": "64129111",
+      "location_coordinates": {
+        "lon": 2.500034,
+        "lat": 48.706926
+      },
+      "location_name": "Musée Robert Dubois-Corneau",
+      "location_address": "16 rue du Réveillon 91800 Brunoy",
+      "location_district": null,
+      "location_insee": "91114",
+      "location_postalcode": "91800",
+      "location_city": "Brunoy",
+      "location_department": "Essonne",
+      "location_region": "Île-de-France",
+      "location_countrycode": "FR",
+      "location_image": "https://img.openagenda.com/main/858b31cf520d4ea6a36738be5c10fdfd.full.image.jpg",
+      "location_imagecredits": "Ville de Brunoy",
+      "location_phone": "01 00 00 00 01",
+      "location_website": null,
+      "location_links": "https://www.facebook.com/MuseeRobertDuboisCorneau/",
+      "location_tags": "Jardin de musée ou de lieu culturel",
+      "location_description_fr": null,
+      "location_access_fr": null,
+      "attendancemode": "{\"id\": 1, \"label\": {\"fr\": \"Sur place\", \"en\": \"In situ\"}}",
+      "onlineaccesslink": null,
+      "status": "{\"id\": 1, \"label\": {\"fr\": \"Programmé\", \"en\": \"Scheduled\"}}",
+      "age_min": 18,
+      "age_max": 99,
+      "originagenda_title": "Jardins ouverts 2026",
+      "originagenda_uid": "326750",
+      "contributor_email": null,
+      "contributor_contactnumber": null,
+      "contributor_contactname": null,
+      "contributor_contactposition": null,
+      "contributor_organization": null,
+      "category": null,
+      "country_fr": "France",
+      "registration": "[{\"type\": \"phone\", \"value\": \"01 00 00 00 01\"}]",
+      "links": null
+    }
+  ]
+}

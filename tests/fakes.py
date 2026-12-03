@@ -1,0 +1,116 @@
+"""Faux objets (test doubles) réutilisés par plusieurs fichiers de test.
+
+>>> Équivalent Spring : des stubs écrits à la main dans ``src/test/java``, à la
+>>> place de ``@MockBean`` / Mockito.
+
+Chaque faux implémente la MÊME interface que la vraie classe : on peut donc
+l'injecter partout où l'interface est attendue. C'est tout l'intérêt d'avoir
+des interfaces entre les couches.
+"""
+
+from __future__ import annotations
+
+import re
+import zlib
+from collections.abc import Iterator
+
+from langchain_core.embeddings import Embeddings
+
+from puls_events.embedding import Embedder
+from puls_events.extraction import AgendaEventSource
+from puls_events.model import AgendaEvent, Chunk, SearchResult
+from puls_events.storage import VectorStore
+
+
+class FakeAgendaEventSource(AgendaEventSource):
+    """Source qui renvoie une liste d'événements fixée à l'avance."""
+
+    def __init__(self, events: list[AgendaEvent]) -> None:
+        self.events = events
+
+    def fetch_events(self) -> Iterator[AgendaEvent]:
+        # iter(liste) ≈ liste.iterator()
+        return iter(self.events)
+
+
+class FakeEmbedder(Embedder):
+    """Embedder déterministe, sans réseau : « sac de mots » haché.
+
+    Chaque mot du texte incrémente une case du vecteur (choisie par un hash
+    stable du mot). Deux textes qui partagent des mots ont donc des vecteurs
+    proches : la recherche par similarité donne des résultats prévisibles.
+    """
+
+    def __init__(self, dimension: int = 16) -> None:
+        self._dimension = dimension
+        self.document_calls: list[list[str]] = []  # trace de chaque appel (≈ ArgumentCaptor)
+        self.query_calls: list[str] = []
+
+    def dimension(self) -> int:
+        return self._dimension
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        self.document_calls.append(list(texts))
+        return [self._vector(t) for t in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        self.query_calls.append(text)
+        return self._vector(text)
+
+    def _vector(self, text: str) -> list[float]:
+        vector = [0.0] * self._dimension  # ≈ new float[dimension]
+        vector[-1] = 0.1  # petite composante constante : jamais de vecteur nul
+        for word in re.findall(r"\w+", text.lower()):
+            # crc32 : hash stable d'une exécution à l'autre (le hash() Python ne l'est pas)
+            vector[zlib.crc32(word.encode()) % (self._dimension - 1)] += 1.0
+        return vector
+
+
+class FakeVectorStore(VectorStore):
+    """Base vectorielle en mémoire qui enregistre les appels reçus."""
+
+    def __init__(self, search_results: list[SearchResult] | None = None) -> None:
+        self.chunks: list[Chunk] = []
+        self.vectors: list[list[float]] = []
+        self.add_calls = 0
+        self.clear_calls = 0
+        self.search_calls: list[tuple[list[float], int]] = []
+        self._search_results = search_results or []
+
+    def add(self, chunks: list[Chunk], vectors: list[list[float]]) -> None:
+        self.add_calls += 1
+        self.chunks.extend(chunks)
+        self.vectors.extend(vectors)
+
+    def search(self, query_vector: list[float], k: int = 5) -> list[SearchResult]:
+        self.search_calls.append((query_vector, k))
+        return self._search_results[:k]
+
+    def count(self) -> int:
+        return len(self.chunks)
+
+    def clear(self) -> None:
+        self.clear_calls += 1
+        self.chunks.clear()
+        self.vectors.clear()
+
+
+class RecordingEmbeddings(Embeddings):
+    """Faux modèle LANGCHAIN (pas notre interface Embedder) : remplace
+    MistralAIEmbeddings ou OllamaEmbeddings dans les tests de nos embedders.
+
+    Vecteurs prévisibles + trace des appels (≈ un stub Mockito écrit à la main,
+    avec un ArgumentCaptor dans ``self.calls``).
+    """
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, object]] = []
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        self.calls.append(("documents", texts))
+        # Vecteur [longueur du texte, 1.0] : facile à vérifier dans les tests
+        return [[float(len(t)), 1.0] for t in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        self.calls.append(("query", text))
+        return [float(len(text)), 0.0]

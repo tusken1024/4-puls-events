@@ -1,0 +1,68 @@
+# =============================================================================
+# pyproject.toml ≈ pom.xml / build.gradle
+# Fichier standard Python qui décrit le projet, ses dépendances et la config
+# des outils (pytest, linters…). Géré par uv (≈ Maven/Gradle).
+# =============================================================================
+
+# ≈ <groupId>/<artifactId>/<version> + <properties><java.version>
+[project]
+name = "4-puls-events"
+version = "0.1.0"
+description = "Puls Events Agent"
+readme = "README.md"
+requires-python = ">=3.12"
+# Dépendances d'exécution ≈ <dependencies> scope compile.
+# Ajout : `uv add <paquet>` (met à jour ce fichier ET uv.lock).
+dependencies = [
+    "faiss-cpu>=1.16.0",
+    "fastapi>=0.165.0",
+    "langchain>=1.5.2",
+    "langchain-community>=0.4.2",
+    "langchain-mistralai>=1.2.0",
+    "langchain-ollama>=1.2.0",
+    "mistralai>=3.11.0",
+    "pandas>=3.1.2",
+    "psycopg[binary]>=3.3.9",
+    "python-dotenv>=1.2.4",
+    "requests>=2.34.2",
+    "uvicorn>=0.55.0",
+]
+
+# Commande exécutable : `uv run 4-puls-events` appelle main() de puls_events/main.py
+# ≈ <mainClass> du spring-boot-maven-plugin.
+[project.scripts]
+4-puls-events = "puls_events.main:main"
+
+# Outil qui construit le paquet installable (≈ maven-jar-plugin).
+[build-system]
+requires = ["uv_build>=0.12.5,<0.13.0"]
+build-backend = "uv_build"
+
+# Par défaut uv_build attend le code dans src/<nom_du_projet>/. Ici le package
+# s'appelle `puls_events` et se trouve à la racine du dépôt.
+[tool.uv.build-backend]
+module-name = "puls_events"
+module-root = ""
+
+# Dépendances de dev uniquement ≈ <scope>test</scope>.
+# Ajout : `uv add --dev <paquet>`.
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+    "ragas>=0.4.4",
+    "responses>=0.26.3",
+]
+
+# Configuration de pytest ≈ configuration du maven-surefire-plugin.
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Options ajoutées à chaque lancement : exclut les tests marqués
+# `integration` (≈ <excludedGroups>integration</excludedGroups>).
+# `uv run pytest -m integration` les sélectionne (le dernier -m l'emporte).
+addopts = "-m 'not integration'"
+# Déclaration des étiquettes autorisées (≈ @Tag) ; une étiquette non déclarée
+# provoque un avertissement.
+markers = [
+    "integration: appelle la vraie API OpenDataSoft (réseau requis)",
+]

@@ -1,0 +1,22 @@
+# PostgreSQL + extension pgvector, pour PostgresVectorStore.
+# Démarrer : docker compose up -d     Arrêter : docker compose down
+# DSN correspondant (valeur par défaut de POSTGRES_DSN) :
+#   postgresql://puls:puls@localhost:5432/puls_events
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: puls
+      POSTGRES_PASSWORD: puls  # mot de passe de développement local uniquement
+      POSTGRES_DB: puls_events
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data  # les données survivent à un redémarrage
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U puls -d puls_events"]
+      interval: 2s
+      retries: 15
+
+volumes:
+  pgdata:

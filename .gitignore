@@ -1,0 +1,18 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Données générées (export JSON, index FAISS)
+data/
+
+# Secrets locaux (clé Mistral)
+.env
+
+.idea/
