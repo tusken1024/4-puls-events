@@ -1,7 +1,7 @@
 """Tests de ``RecursiveTextChunker`` (événement → chunks)."""
 
 from puls_events.chunking import Chunker, RecursiveTextChunker
-from puls_events.extraction import JsonFileAgendaEventSource
+from puls_events.extraction import FileAgendaEventSource
 from puls_events.model import AgendaEvent
 from tests.conftest import FIXTURES_DIR
 
@@ -11,7 +11,7 @@ def load_fixture_events() -> dict[str, AgendaEvent]:
     events = []
     for name in ("page_1.json", "page_2.json"):
         # ``extend`` ≈ List.addAll
-        events.extend(JsonFileAgendaEventSource(FIXTURES_DIR / "openagenda" / name).fetch_events())
+        events.extend(FileAgendaEventSource(FIXTURES_DIR / "openagenda" / name).fetch_events())
     return {e.uid: e for e in events}
 
 

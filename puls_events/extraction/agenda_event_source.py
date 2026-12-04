@@ -6,8 +6,8 @@
 >>>         Stream<AgendaEvent> fetchEvents();
 >>>     }
 >>>
->>> avec deux implémentations : ``OpenAgendaClient`` (appel web) et
->>> ``JsonFileAgendaEventSource`` (fichier JSON).
+>>> avec deux implémentations : ``ApiAgendaEventSource`` (appel web) et
+>>> ``FileAgendaEventSource`` (fichier JSON).
 
 Approche Python : il n'y a pas de mot-clé ``interface``. On utilise une classe
 abstraite ``ABC`` dont les méthodes sont marquées ``@abstractmethod``. C'est la

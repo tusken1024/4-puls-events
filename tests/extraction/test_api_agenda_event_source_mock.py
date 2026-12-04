@@ -3,7 +3,7 @@
 >>> Équivalent Spring : ``MockRestServiceServer`` (ou WireMock) + des réponses
 >>> JSON chargées depuis ``src/test/resources``.
 
-Différence avec ``test_openagenda_client.py`` :
+Différence avec ``test_api_agenda_event_source.py`` :
   - là-bas, ``FakeSession`` REMPLACE ``requests.Session`` : le code HTTP réel
     (encodage de l'URL, statut, décodage JSON) n'est jamais exécuté ;
   - ici, le client utilise une VRAIE ``requests.Session``. C'est la librairie
@@ -29,7 +29,7 @@ import requests
 import responses
 from responses import matchers
 
-from puls_events.extraction.open_agenda_client import BASE_URL, ORDER_BY, OpenAgendaClient, OpenAgendaError
+from puls_events.extraction.api_agenda_event_source import BASE_URL, ORDER_BY, ApiAgendaEventSource, OpenAgendaError
 from puls_events.model import CodedLabel, GeoPoint, Registration, Timing
 
 # --- Données attendues -------------------------------------------------------
@@ -69,9 +69,9 @@ def mocked_api() -> Iterator[responses.RequestsMock]:
 
 
 @pytest.fixture
-def client() -> OpenAgendaClient:
+def client() -> ApiAgendaEventSource:
     """Client réel (vraie requests.Session), avec date et taille de page figées."""
-    return OpenAgendaClient("Essonne", page_size=PAGE_SIZE, today=lambda: TODAY)
+    return ApiAgendaEventSource("Essonne", page_size=PAGE_SIZE, today=lambda: TODAY)
 
 
 def register_page(api: responses.RequestsMock, payload: dict, offset: int) -> None:

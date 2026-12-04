@@ -35,7 +35,7 @@ from dotenv import load_dotenv
 
 from puls_events.chunking import Chunker, RecursiveTextChunker
 from puls_events.embedding import Embedder, MistralEmbedder, OllamaEmbedder, SentenceTransformerEmbedder
-from puls_events.extraction import AgendaEventSource, JsonFileAgendaEventSource, OpenAgendaClient
+from puls_events.extraction import AgendaEventSource, ApiAgendaEventSource, FileAgendaEventSource
 from puls_events.service import IndexingService, SearchService
 from puls_events.storage import FaissVectorStore, PostgresVectorStore, VectorStore
 
@@ -104,22 +104,22 @@ class Settings:
 # ``match`` (Python 3.10+) ≈ le ``switch`` moderne de Java ; ``case _`` ≈ ``default``.
 
 
-def create_open_agenda_client(settings: Settings) -> OpenAgendaClient:
-    """Le client de l'API, typé avec sa classe CONCRÈTE (et non l'interface).
+def create_api_agenda_event_source(settings: Settings) -> ApiAgendaEventSource:
+    """La source API, typée avec sa classe CONCRÈTE (et non l'interface).
 
-    Utilisé directement par la commande ``export``, qui a besoin de
-    ``fetch_records()`` : une méthode propre à ce client, hors interface
-    ``AgendaEventSource`` (≈ ``@Bean OpenAgendaClient`` injecté par sa classe).
+    Utilisée directement par la commande ``export``, qui a besoin de
+    ``fetch_records()`` : une méthode propre à cette source, hors interface
+    ``AgendaEventSource`` (≈ ``@Bean ApiAgendaEventSource`` injecté par sa classe).
     """
-    return OpenAgendaClient(settings.department)
+    return ApiAgendaEventSource(settings.department)
 
 
 def create_event_source(settings: Settings) -> AgendaEventSource:
     match settings.event_source:
         case "api":
-            return create_open_agenda_client(settings)
+            return create_api_agenda_event_source(settings)
         case "file":
-            return JsonFileAgendaEventSource(settings.events_file_path)
+            return FileAgendaEventSource(settings.events_file_path)
         case other:
             raise ValueError(f"EVENT_SOURCE inconnu : {other!r} (attendu : api, file)")
 

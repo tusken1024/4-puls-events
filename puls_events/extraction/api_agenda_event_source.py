@@ -3,7 +3,7 @@
 >>> Équivalent Spring :
 >>>
 >>>     @Component
->>>     public class OpenAgendaClient implements AgendaEventSource { ... }
+>>>     public class ApiAgendaEventSource implements AgendaEventSource { ... }
 >>>
 >>> qui appelle une API REST avec ``RestClient`` / ``RestTemplate``.
 >>> Ici, ``requests.Session`` joue le rôle du RestTemplate.
@@ -100,15 +100,15 @@ def build_where(
 # =============================================================================
 
 
-# ≈ ``public class OpenAgendaClient implements AgendaEventSource``
-class OpenAgendaClient(AgendaEventSource):
+# ≈ ``public class ApiAgendaEventSource implements AgendaEventSource``
+class ApiAgendaEventSource(AgendaEventSource):
     """Récupère les événements d'un département via l'API Explore v2.1 d'OpenDataSoft."""
 
     # ``__init__`` est le constructeur. Les méthodes entourées de ``__`` (dunder
     # = double underscore) sont des méthodes spéciales appelées par Python.
     #
     # Le ``*`` seul dans la signature : tous les paramètres APRÈS lui doivent
-    # être passés par nom (``OpenAgendaClient(session=s)``, jamais en position).
+    # être passés par nom (``ApiAgendaEventSource(session=s)``, jamais en position).
     # Ça évite les erreurs d'ordre quand il y a beaucoup d'options.
     #
     # Injection de dépendances : pas de conteneur IoC en Python standard. On
@@ -156,7 +156,7 @@ class OpenAgendaClient(AgendaEventSource):
 
         Méthode propre à cette implémentation (hors interface) : sert à
         sauvegarder les données brutes dans un fichier JSON, relu ensuite par
-        ``JsonFileAgendaEventSource``.
+        ``FileAgendaEventSource``.
 
         Cette méthode est un **générateur** : la présence de ``yield`` change
         complètement son comportement.

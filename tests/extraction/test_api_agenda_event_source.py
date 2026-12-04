@@ -19,15 +19,15 @@ from inspect import isabstract
 
 import pytest
 
-from puls_events.extraction.open_agenda_client import (
+from puls_events.extraction import AgendaEventSource
+from puls_events.extraction.api_agenda_event_source import (
     MAX_RESULTS,
     ORDER_BY,
-    OpenAgendaClient,
+    ApiAgendaEventSource,
     OpenAgendaError,
     build_where,
 )
 from puls_events.model import AgendaEvent
-from puls_events.extraction import AgendaEventSource
 
 # =============================================================================
 # Doubles de test (stubs écrits à la main)
@@ -91,7 +91,7 @@ def make_client(session, **kwargs):
     fonction anonyme sans paramètre, équivalente à ``Clock.fixed(...)``.
     ``**kwargs`` transmet tels quels les autres arguments nommés (timeout…).
     """
-    return OpenAgendaClient(session=session, today=lambda: date(2026, 12, 2), **kwargs)
+    return ApiAgendaEventSource(session=session, today=lambda: date(2026, 12, 2), **kwargs)
 
 
 # =============================================================================
@@ -127,7 +127,7 @@ def test_build_where_escapes_double_quotes():
 
 def test_client_implements_interface():
     assert isabstract(AgendaEventSource)  # la « interface » est bien abstraite
-    assert issubclass(OpenAgendaClient, AgendaEventSource)  # ≈ implements
+    assert issubclass(ApiAgendaEventSource, AgendaEventSource)  # ≈ implements
     # Instancier une ABC est impossible ≈ « cannot instantiate interface »
     with pytest.raises(TypeError):
         AgendaEventSource()  # type: ignore[abstract]
@@ -214,7 +214,7 @@ def test_fetch_events_is_lazy():
 @pytest.mark.integration
 def test_real_api_returns_essonne_events_in_window():
     today = date.today()
-    events = list(OpenAgendaClient("Essonne").fetch_events())
+    events = list(ApiAgendaEventSource("Essonne").fetch_events())
 
     assert events, "aucun événement renvoyé par l'API"  # liste vide = faux
     uids = [e.uid for e in events]

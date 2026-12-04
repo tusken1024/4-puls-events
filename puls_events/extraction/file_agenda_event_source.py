@@ -3,7 +3,7 @@
 >>> Équivalent Spring :
 >>>
 >>>     @Component
->>>     public class JsonFileAgendaEventSource implements AgendaEventSource { ... }
+>>>     public class FileAgendaEventSource implements AgendaEventSource { ... }
 >>>
 >>> qui lit un fichier avec Jackson (``objectMapper.readValue(file, ...)``).
 
@@ -28,7 +28,7 @@ from puls_events.extraction.agenda_event_source import AgendaEventSource
 from puls_events.model import AgendaEvent
 
 
-class JsonFileAgendaEventSource(AgendaEventSource):
+class FileAgendaEventSource(AgendaEventSource):
     """Lit les événements depuis un fichier JSON d'enregistrements bruts de l'API."""
 
     # ``Path | str`` : on accepte un Path ou une simple chaîne ; ``Path(path)``
@@ -44,6 +44,6 @@ class JsonFileAgendaEventSource(AgendaEventSource):
         # isinstance(x, dict) ≈ ``x instanceof Map``
         records = data["results"] if isinstance(data, dict) else data
 
-        # Générateur : même comportement paresseux que OpenAgendaClient.
+        # Générateur : même comportement paresseux que ApiAgendaEventSource.
         for record in records:
             yield AgendaEvent.from_record(record)

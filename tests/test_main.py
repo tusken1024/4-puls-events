@@ -48,7 +48,7 @@ def test_search_command(monkeypatch, capsys):
 
 
 def test_export_command_writes_raw_records(monkeypatch, tmp_path, capsys):
-    class FakeOpenAgendaClient:
+    class FakeApiAgendaEventSource:
         def fetch_records(self):
             return iter([{"uid": "1"}, {"uid": "2"}])
 
@@ -56,8 +56,8 @@ def test_export_command_writes_raw_records(monkeypatch, tmp_path, capsys):
     departments = []
     monkeypatch.setattr(
         config,
-        "create_open_agenda_client",
-        lambda settings: departments.append(settings.department) or FakeOpenAgendaClient(),
+        "create_api_agenda_event_source",
+        lambda settings: departments.append(settings.department) or FakeApiAgendaEventSource(),
     )
     monkeypatch.setenv("DEPARTMENT", "Paris")
     output = tmp_path / "out" / "events.json"

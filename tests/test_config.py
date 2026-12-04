@@ -12,24 +12,24 @@ import pytest
 from puls_events import config
 from puls_events.config import Settings
 from puls_events.embedding import MistralEmbedder, OllamaEmbedder, SentenceTransformerEmbedder
-from puls_events.extraction import JsonFileAgendaEventSource, OpenAgendaClient
+from puls_events.extraction import ApiAgendaEventSource, FileAgendaEventSource
 from puls_events.service import IndexingService, SearchService
 from puls_events.storage import FaissVectorStore, PostgresVectorStore
 
 
 def test_event_source_api():
-    assert isinstance(config.create_event_source(Settings(event_source="api")), OpenAgendaClient)
+    assert isinstance(config.create_event_source(Settings(event_source="api")), ApiAgendaEventSource)
 
 
-def test_open_agenda_client_uses_department():
-    client = config.create_open_agenda_client(Settings(department="Paris"))
-    assert isinstance(client, OpenAgendaClient)
+def test_api_agenda_event_source_uses_department():
+    client = config.create_api_agenda_event_source(Settings(department="Paris"))
+    assert isinstance(client, ApiAgendaEventSource)
     assert client._department == "Paris"
 
 
 def test_event_source_file():
     source = config.create_event_source(Settings(event_source="file", events_file_path=Path("x.json")))
-    assert isinstance(source, JsonFileAgendaEventSource)
+    assert isinstance(source, FileAgendaEventSource)
 
 
 def test_vector_store_faiss(tmp_path):

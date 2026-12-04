@@ -105,8 +105,8 @@ du dessous.
    IndexingService                   SearchService            ← couche SERVICE (≈ @Service)
         │                                 │
         ├─► AgendaEventSource             │                   ← EXTRACTION
-        │     ├─ OpenAgendaClient         │                      (appel web)
-        │     └─ JsonFileAgendaEventSource│                      (fichier JSON)
+        │     ├─ ApiAgendaEventSource     │                      (appel web)
+        │     └─ FileAgendaEventSource    │                      (fichier JSON)
         │                                 │
         ├─► Chunker                       │                   ← DÉCOUPAGE
         │     └─ RecursiveTextChunker ─► HtmlCleaner
@@ -132,8 +132,8 @@ puls_events/                                    ≈ com.example.pulsevents
 │   └── chunk.py                                Chunk, SearchResult
 ├── extraction/
 │   ├── agenda_event_source.py                  interface AgendaEventSource
-│   ├── open_agenda_client.py                   impl : appel web OpenDataSoft
-│   └── json_file_agenda_event_source.py        impl : fichier JSON
+│   ├── api_agenda_event_source.py              impl : appel web OpenDataSoft
+│   └── file_agenda_event_source.py             impl : fichier JSON
 ├── chunking/
 │   ├── chunker.py                              interface Chunker
 │   ├── recursive_text_chunker.py               impl : découpeur récursif LangChain
@@ -237,7 +237,7 @@ les plus proches, avec un score de similarité cosinus (1 = identique).
 Interface `AgendaEventSource.fetch_events() -> Iterator[AgendaEvent]`
 (≈ `Stream<AgendaEvent>`), deux implémentations.
 
-### `OpenAgendaClient` — appel web
+### `ApiAgendaEventSource` — appel web
 
 - Dataset OpenDataSoft `evenements-publics-openagenda`.
 - Filtre ODSQL (≈ clause `WHERE`) :
@@ -258,7 +258,7 @@ Interface `AgendaEventSource.fetch_events() -> Iterator[AgendaEvent]`
 - `fetch_records()` (hors interface) renvoie les enregistrements bruts : c'est
   ce qu'utilise la commande `export`.
 
-### `JsonFileAgendaEventSource` — fichier JSON
+### `FileAgendaEventSource` — fichier JSON
 
 Relit un fichier d'enregistrements bruts (créé par `export`), pour travailler
 sans réseau. Accepte une liste `[...]` ou une page d'API `{"results": [...]}`.
@@ -462,9 +462,9 @@ Les tests reprennent l'arborescence du code (comme `src/test/java`) :
 | Couche | Fichier de test | Ce qui est testé |
 |---|---|---|
 | modèle | `model/test_agenda_event.py` | mapping de chaque type de champ, valeurs vides, immutabilité |
-| extraction | `extraction/test_open_agenda_client.py` | filtre ODSQL, pagination avec `FakeSession`, erreurs ; + 1 test d'intégration sur la vraie API |
-| | `extraction/test_open_agenda_client_mock.py` | faux endpoint HTTP (`responses`) qui renvoie les fichiers JSON de `tests/fixtures/openagenda/` |
-| | `extraction/test_json_file_agenda_event_source.py` | les deux formats de fichier, fichier absent |
+| extraction | `extraction/test_api_agenda_event_source.py` | filtre ODSQL, pagination avec `FakeSession`, erreurs ; + 1 test d'intégration sur la vraie API |
+| | `extraction/test_api_agenda_event_source_mock.py` | faux endpoint HTTP (`responses`) qui renvoie les fichiers JSON de `tests/fixtures/openagenda/` |
+| | `extraction/test_file_agenda_event_source.py` | les deux formats de fichier, fichier absent |
 | découpage | `chunking/test_html_cleaner.py` | 11 cas HTML → texte |
 | | `chunking/test_recursive_text_chunker.py` | en-tête, statut annulé, métadonnées, découpage long, pas de doublon |
 | vectorisation | `embedding/test_mistral_embedder.py` | délégation à LangChain (faux client), pas d'appel réseau ; + 1 test d'intégration Mistral |
@@ -487,7 +487,7 @@ interchangeables. La variante PostgreSQL utilise une table dédiée
 
 ### Faux endpoint + fichiers JSON
 
-`test_open_agenda_client_mock.py` : le client utilise une vraie
+`test_api_agenda_event_source_mock.py` : le client utilise une vraie
 `requests.Session`, et `responses` intercepte la requête juste avant le réseau
 pour renvoyer `page_1.json` puis `page_2.json`. Une réponse n'est servie que
 si la query string est exactement celle attendue (≈ `andExpect(queryParam(...))`).

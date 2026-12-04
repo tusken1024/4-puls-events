@@ -50,10 +50,10 @@ def main(argv: list[str] | None = None) -> None:
 
 def _export(settings: config.Settings, path: Path) -> None:
     # Les enregistrements BRUTS de l'API sont sauvegardés, pour être relus
-    # tels quels par JsonFileAgendaEventSource. D'où fetch_records() (propre au
+    # tels quels par FileAgendaEventSource. D'où fetch_records() (propre au
     # client API) et non fetch_events() de l'interface, qui renvoie des
     # AgendaEvent déjà convertis (et donc incomplets).
-    records = list(config.create_open_agenda_client(settings).fetch_records())
+    records = list(config.create_api_agenda_event_source(settings).fetch_records())
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(records, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"{len(records)} événements sauvegardés dans {path}")
