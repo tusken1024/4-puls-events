@@ -54,12 +54,12 @@ class Settings:
     events_source: str = "file"  # "api" (appel web) ou "file" (fichier JSON local)
     events_file_path: Path = Path("data/events.json")
     department: str = "Essonne"
+
     vector_store: str = "faiss"  # "faiss" ou "postgres"
     faiss_directory: Path = Path("data/faiss")
     postgres_dsn: str = DEFAULT_POSTGRES_DSN
-    # "mistral" (API, clé payante), "ollama" (serveur local)
-    # ou "sentence-transformers" (modèle chargé dans le process Python)
-    embedder: str = "sentence-transformers"
+
+    embedder: str = "sentence-transformers" #mistral ou ollama ou sentence-transformers
     mistral_api_key: str = ""
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "bge-m3"
@@ -89,7 +89,6 @@ class Settings:
             ollama_base_url=os.getenv("OLLAMA_BASE_URL", default.ollama_base_url),
             ollama_model=os.getenv("OLLAMA_MODEL", default.ollama_model),
             # int(...) : les variables d'environnement sont toujours des chaînes
-            # (≈ Integer.parseInt ; Spring fait cette conversion tout seul).
             ollama_dimension=int(os.getenv("OLLAMA_DIMENSION", str(default.ollama_dimension))),
             sentence_transformer_model=os.getenv("SENTENCE_TRANSFORMER_MODEL", default.sentence_transformer_model),
             sentence_transformer_dimension=int(
@@ -99,9 +98,8 @@ class Settings:
 
 
 # =============================================================================
-# Fabriques (≈ méthodes @Bean)
+# Fabriques
 # =============================================================================
-# ``match`` (Python 3.10+) ≈ le ``switch`` moderne de Java ; ``case _`` ≈ ``default``.
 
 
 def create_api_agenda_event_source(settings: Settings) -> ApiAgendaEventSource:
@@ -168,14 +166,18 @@ def create_vector_store(settings: Settings, dimension: int) -> VectorStore:
 
 def create_indexing_service(settings: Settings) -> IndexingService:
     embedder = create_embedder(settings)
+    event_source = create_event_source(settings)
+    chunker = create_chunker(settings)
+    vector_store = create_vector_store(settings, embedder.dimension())
     return IndexingService(
-        source=create_event_source(settings),
-        chunker=create_chunker(settings),
+        source=event_source,
+        chunker=chunker,
         embedder=embedder,
-        store=create_vector_store(settings, embedder.dimension()),
+        store=vector_store,
     )
 
 
 def create_search_service(settings: Settings) -> SearchService:
     embedder = create_embedder(settings)
-    return SearchService(embedder=embedder, store=create_vector_store(settings, embedder.dimension()))
+    vector_store = create_vector_store(settings, embedder.dimension())
+    return SearchService(embedder=embedder, store=vector_store)
