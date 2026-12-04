@@ -157,7 +157,7 @@ puls_events/                                    ≈ com.example.pulsevents
 Dans `.env` (≈ `application.properties`) :
 
 ```
-EVENT_SOURCE=api        # ou file
+EVENTS_SOURCE=api       # ou file
 EMBEDDER=mistral        # ou ollama, sentence-transformers
 VECTOR_STORE=faiss      # ou postgres
 ```

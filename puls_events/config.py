@@ -19,7 +19,7 @@ classes d'implémentation : partout ailleurs, on ne manipule que des interfaces.
 
 Changer d'implémentation = changer une variable d'environnement (ou le .env),
 sans toucher au code :
-    EVENT_SOURCE=api | file
+    EVENTS_SOURCE=api | file
     EMBEDDER=mistral | ollama | sentence-transformers
     VECTOR_STORE=faiss | postgres
 """
@@ -51,7 +51,7 @@ DEFAULT_POSTGRES_DSN = "postgresql://puls:puls@localhost:5432/puls_events"  # vo
 class Settings:
     """Tous les paramètres de l'application, avec leur valeur par défaut."""
 
-    event_source: str = "file"  # "api" (appel web) ou "file" (fichier JSON local)
+    events_source: str = "file"  # "api" (appel web) ou "file" (fichier JSON local)
     events_file_path: Path = Path("data/events.json")
     department: str = "Essonne"
     vector_store: str = "faiss"  # "faiss" ou "postgres"
@@ -78,7 +78,7 @@ class Settings:
         load_dotenv()
         default = cls()  # instance avec toutes les valeurs par défaut
         return cls(
-            event_source=os.getenv("EVENT_SOURCE", default.event_source),
+            events_source=os.getenv("EVENTS_SOURCE", default.events_source),
             events_file_path=Path(os.getenv("EVENTS_FILE_PATH", str(default.events_file_path))),
             department=os.getenv("DEPARTMENT", default.department),
             vector_store=os.getenv("VECTOR_STORE", default.vector_store),
@@ -115,13 +115,13 @@ def create_api_agenda_event_source(settings: Settings) -> ApiAgendaEventSource:
 
 
 def create_event_source(settings: Settings) -> AgendaEventSource:
-    match settings.event_source:
+    match settings.events_source:
         case "api":
             return create_api_agenda_event_source(settings)
         case "file":
             return FileAgendaEventSource(settings.events_file_path)
         case other:
-            raise ValueError(f"EVENT_SOURCE inconnu : {other!r} (attendu : api, file)")
+            raise ValueError(f"EVENTS_SOURCE inconnu : {other!r} (attendu : api, file)")
 
 
 def create_chunker(settings: Settings) -> Chunker:

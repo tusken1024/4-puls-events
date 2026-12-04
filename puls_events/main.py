@@ -3,7 +3,7 @@
 >>> Équivalent Spring : la classe ``@SpringBootApplication`` + un
 >>> ``CommandLineRunner`` (ou Spring Shell / picocli) avec trois commandes.
 
-    uv run 4-puls-events export [fichier]   API → fichier JSON (pour EVENT_SOURCE=file)
+    uv run 4-puls-events export [fichier]   API → fichier JSON (pour EVENTS_SOURCE=file)
     uv run 4-puls-events index              source → chunks → vecteurs → base
     uv run 4-puls-events search "question"  recherche dans la base
 
