@@ -19,7 +19,7 @@ classes d'implémentation : partout ailleurs, on ne manipule que des interfaces.
 
 Changer d'implémentation = changer une variable d'environnement (ou le .env),
 sans toucher au code :
-    EVENT_SOURCE=api | json
+    EVENT_SOURCE=api | file
     EMBEDDER=mistral | ollama | sentence-transformers
     VECTOR_STORE=faiss | postgres
 """
@@ -51,8 +51,8 @@ DEFAULT_POSTGRES_DSN = "postgresql://puls:puls@localhost:5432/puls_events"  # vo
 class Settings:
     """Tous les paramètres de l'application, avec leur valeur par défaut."""
 
-    event_source: str = "json"  # "api" (appel web) ou "json" (fichier local)
-    events_json_path: Path = Path("data/events.json")
+    event_source: str = "file"  # "api" (appel web) ou "file" (fichier JSON local)
+    events_file_path: Path = Path("data/events.json")
     department: str = "Essonne"
     vector_store: str = "faiss"  # "faiss" ou "postgres"
     faiss_directory: Path = Path("data/faiss")
@@ -79,7 +79,7 @@ class Settings:
         default = cls()  # instance avec toutes les valeurs par défaut
         return cls(
             event_source=os.getenv("EVENT_SOURCE", default.event_source),
-            events_json_path=Path(os.getenv("EVENTS_JSON_PATH", str(default.events_json_path))),
+            events_file_path=Path(os.getenv("EVENTS_FILE_PATH", str(default.events_file_path))),
             department=os.getenv("DEPARTMENT", default.department),
             vector_store=os.getenv("VECTOR_STORE", default.vector_store),
             faiss_directory=Path(os.getenv("FAISS_DIRECTORY", str(default.faiss_directory))),
@@ -118,10 +118,10 @@ def create_event_source(settings: Settings) -> AgendaEventSource:
     match settings.event_source:
         case "api":
             return create_open_agenda_client(settings)
-        case "json":
-            return JsonFileAgendaEventSource(settings.events_json_path)
+        case "file":
+            return JsonFileAgendaEventSource(settings.events_file_path)
         case other:
-            raise ValueError(f"EVENT_SOURCE inconnu : {other!r} (attendu : api, json)")
+            raise ValueError(f"EVENT_SOURCE inconnu : {other!r} (attendu : api, file)")
 
 
 def create_chunker(settings: Settings) -> Chunker:

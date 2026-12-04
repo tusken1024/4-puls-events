@@ -3,7 +3,7 @@
 >>> Équivalent Spring : la classe ``@SpringBootApplication`` + un
 >>> ``CommandLineRunner`` (ou Spring Shell / picocli) avec trois commandes.
 
-    uv run 4-puls-events export [fichier]   API → fichier JSON (pour EVENT_SOURCE=json)
+    uv run 4-puls-events export [fichier]   API → fichier JSON (pour EVENT_SOURCE=file)
     uv run 4-puls-events index              source → chunks → vecteurs → base
     uv run 4-puls-events search "question"  recherche dans la base
 
@@ -26,7 +26,7 @@ def main(argv: list[str] | None = None) -> None:
     commands = parser.add_subparsers(dest="command", required=True)
 
     export = commands.add_parser("export", help="sauvegarde les événements de l'API dans un fichier JSON")
-    export.add_argument("file", nargs="?", help="fichier de sortie (défaut : EVENTS_JSON_PATH)")
+    export.add_argument("file", nargs="?", help="fichier de sortie (défaut : EVENTS_FILE_PATH)")
     commands.add_parser("index", help="(ré)indexe tous les événements dans la base vectorielle")
     search = commands.add_parser("search", help="recherche les chunks les plus proches d'une question")
     search.add_argument("question")
@@ -37,7 +37,7 @@ def main(argv: list[str] | None = None) -> None:
 
     match args.command:
         case "export":
-            _export(settings, Path(args.file) if args.file else settings.events_json_path)
+            _export(settings, Path(args.file) if args.file else settings.events_file_path)
         case "index":
             report = config.create_indexing_service(settings).index_all()
             print(f"{report.events} événements indexés en {report.chunks} chunks ({settings.vector_store})")

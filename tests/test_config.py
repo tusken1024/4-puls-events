@@ -27,8 +27,8 @@ def test_open_agenda_client_uses_department():
     assert client._department == "Paris"
 
 
-def test_event_source_json():
-    source = config.create_event_source(Settings(event_source="json", events_json_path=Path("x.json")))
+def test_event_source_file():
+    source = config.create_event_source(Settings(event_source="file", events_file_path=Path("x.json")))
     assert isinstance(source, JsonFileAgendaEventSource)
 
 
@@ -114,8 +114,8 @@ def test_services_are_assembled(tmp_path):
 def test_settings_from_env(monkeypatch):
     # setenv : variable d'environnement le temps du test (load_dotenv ne
     # l'écrase pas, car elle est déjà définie).
-    monkeypatch.setenv("EVENT_SOURCE", "json")
-    monkeypatch.setenv("EVENTS_JSON_PATH", "/tmp/events.json")
+    monkeypatch.setenv("EVENT_SOURCE", "file")
+    monkeypatch.setenv("EVENTS_FILE_PATH", "/tmp/events.json")
     monkeypatch.setenv("VECTOR_STORE", "postgres")
     monkeypatch.setenv("POSTGRES_DSN", "postgresql://u:p@db:5432/x")
     monkeypatch.setenv("EMBEDDER", "ollama")
@@ -125,8 +125,8 @@ def test_settings_from_env(monkeypatch):
 
     settings = Settings.from_env()
 
-    assert settings.event_source == "json"
-    assert settings.events_json_path == Path("/tmp/events.json")
+    assert settings.event_source == "file"
+    assert settings.events_file_path == Path("/tmp/events.json")
     assert settings.vector_store == "postgres"
     assert settings.postgres_dsn == "postgresql://u:p@db:5432/x"
     assert settings.embedder == "ollama"
@@ -137,4 +137,4 @@ def test_settings_from_env(monkeypatch):
 
 def test_default_settings():
     settings = Settings()
-    assert (settings.event_source, settings.embedder, settings.vector_store) == ("json", "sentence-transformers", "faiss")
+    assert (settings.event_source, settings.embedder, settings.vector_store) == ("file", "sentence-transformers", "faiss")
