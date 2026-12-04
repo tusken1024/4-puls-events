@@ -17,7 +17,7 @@ from puls_events.model import AgendaEvent
 
 
 class AgendaEventSource(ABC):
-    """Source d'événements culturels, quelle que soit son origine."""
+    """Source d'événements culturels"""
 
     @abstractmethod
     def fetch_events(self) -> Iterator[AgendaEvent]:

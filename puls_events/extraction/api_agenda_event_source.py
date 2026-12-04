@@ -1,40 +1,36 @@
 """Implémentation WEB de ``AgendaEventSource`` : l'API OpenDataSoft.
 
->>> Équivalent Spring :
->>>
->>>     @Component
->>>     public class ApiAgendaEventSource implements AgendaEventSource { ... }
->>>
->>> qui appelle une API REST avec ``RestClient`` / ``RestTemplate``.
->>> Ici, ``requests.Session`` joue le rôle du RestTemplate.
+Dataset : ``evenements-publics-openagenda`` (API Explore v2.1 d'OpenDataSoft).
 
-Dataset utilisé : ``evenements-publics-openagenda``. Rôle unique : parler HTTP à
-OpenDataSoft, paginer, et transformer chaque enregistrement JSON en
-``AgendaEvent``. Aucun nettoyage de texte ici.
+Responsabilités :
+  - requêtes HTTP GET sur l'endpoint ``/records``, filtrées en ODSQL :
+    département + fenêtre de dates sur ``lastdate_end`` (365 jours passés,
+    borne haute au 2028-01-01), voir ``build_where`` ;
+  - pagination offset/limit (100 enregistrements par page) avec un tri stable
+    ``lastdate_end, uid`` : ni trou ni doublon entre les pages ;
+  - lecture paresseuse (générateur) : une page n'est demandée que lorsque la
+    précédente a été consommée, la mémoire reste bornée à une page ;
+  - conversion de chaque enregistrement JSON en ``AgendaEvent``.
+
+Erreurs : statut HTTP 4xx/5xx → ``requests.HTTPError`` ; plus de 10 000
+résultats (limite de pagination de l'API) → ``OpenAgendaError``, levée plutôt
+que de tronquer silencieusement ; timeout réseau de 30 s par requête.
+
+Hors périmètre : nettoyage du texte (HTML) et découpage, faits par la couche
+``chunking``.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
-from datetime import date, timedelta  # date ≈ LocalDate, timedelta ≈ Duration/Period
+from datetime import date, timedelta
 from typing import Any
 
-# ``requests`` est une dépendance externe (déclarée dans pyproject.toml),
-# la librairie HTTP synchrone de référence en Python.
 import requests
 
 from puls_events.extraction.agenda_event_source import AgendaEventSource
 from puls_events.model import AgendaEvent
 
-# =============================================================================
-# Constantes du module
-# =============================================================================
-# Python n'a pas de ``static final`` : la convention est d'écrire les constantes
-# en MAJUSCULES au niveau du module. Rien n'empêche de les réassigner, c'est un
-# contrat entre développeurs.
-
-# Deux chaînes littérales côte à côte sont concaténées automatiquement par
-# Python (utile pour couper une longue chaîne sur plusieurs lignes).
 BASE_URL = (
     "https://public.opendatasoft.com/api/explore/v2.1/catalog/datasets/"
     "evenements-publics-openagenda/records"
@@ -43,23 +39,12 @@ PAGE_SIZE = 100  # maximum autorisé par l'API Explore v2.1 pour ``limit``
 ORDER_BY = "lastdate_end, uid"  # tri stable (uid départage) → pagination sans trou ni doublon
 MAX_RESULTS = 10_000  # offset + limit ne peut pas dépasser 10 000 ; ``_`` = séparateur de milliers
 LOOKBACK_DAYS = 365  # on garde les événements terminés depuis moins d'un an
-UPPER_BOUND = date(2028, 1, 1)  # écarte les dates aberrantes (ex. 2099) ≈ LocalDate.of(2028, 1, 1)
+UPPER_BOUND = date(2028, 1, 1)  # écarte les dates aberrantes (ex. 2099)
 DEFAULT_TIMEOUT = 30.0  # secondes ; requests n'a PAS de timeout par défaut (attente infinie !)
 
 
-# ``class X(RuntimeError)`` ≈ ``class X extends RuntimeException``.
 class OpenAgendaError(RuntimeError):
     """Erreur fonctionnelle du client Open Agenda (≈ exception métier non vérifiée)."""
-
-
-# =============================================================================
-# Construction du filtre ODSQL
-# =============================================================================
-# Fonction « libre » (hors classe) et PURE : mêmes entrées → même sortie, pas
-# d'effet de bord. Elle est publique (pas de ``_``) pour être testable seule.
-#
-# Approche Python : une fonction n'a pas besoin d'être dans une classe. En Java
-# ce serait une méthode ``static`` d'une classe utilitaire.
 
 
 def build_where(
@@ -86,8 +71,6 @@ def build_where(
     # département contenait un guillemet (≈ requête paramétrée en JDBC).
     escaped = department.replace("\\", "\\\\").replace('"', '\\"')
 
-    # f-string : ``f"...{expr}..."`` insère la valeur de expr dans la chaîne
-    # ≈ String.format / templates Java. isoformat() → "2025-12-02".
     return (
         f'location_department="{escaped}"'
         f" AND lastdate_end >= date'{since.isoformat()}'"
@@ -95,12 +78,6 @@ def build_where(
     )
 
 
-# =============================================================================
-# Implémentation de l'interface AgendaEventSource
-# =============================================================================
-
-
-# ≈ ``public class ApiAgendaEventSource implements AgendaEventSource``
 class ApiAgendaEventSource(AgendaEventSource):
     """Récupère les événements d'un département via l'API Explore v2.1 d'OpenDataSoft."""
 
@@ -110,30 +87,16 @@ class ApiAgendaEventSource(AgendaEventSource):
     # Le ``*`` seul dans la signature : tous les paramètres APRÈS lui doivent
     # être passés par nom (``ApiAgendaEventSource(session=s)``, jamais en position).
     # Ça évite les erreurs d'ordre quand il y a beaucoup d'options.
-    #
-    # Injection de dépendances : pas de conteneur IoC en Python standard. On
-    # fait de l'injection par constructeur « à la main », avec des valeurs par
-    # défaut pour la prod. Les tests passent leurs propres doubles (FakeSession,
-    # fausse date). L'assemblage réel est fait dans ``puls_events/config.py``
-    # (≈ une classe @Configuration).
     def __init__(
         self,
         department: str = "Essonne",
         *,
-        session: requests.Session | None = None,  # ≈ RestTemplate injecté
+        session: requests.Session | None = None,
         base_url: str = BASE_URL,
         page_size: int = PAGE_SIZE,
         timeout: float = DEFAULT_TIMEOUT,
-        # ``Callable[[], date]`` = « fonction sans argument qui renvoie une date »
-        # ≈ ``Supplier<LocalDate>``. On passe la FONCTION date.today (sans
-        # parenthèses), pas son résultat. C'est l'équivalent de l'injection
-        # d'un ``java.time.Clock`` pour rendre « aujourd'hui » testable.
         today: Callable[[], date] = date.today,
     ) -> None:
-        # Les attributs d'instance sont créés en les assignant sur self (pas de
-        # déclaration préalable des champs comme en Java). Le ``_`` initial
-        # signale qu'ils sont privés (simple convention).
-        #
         # ``session or requests.Session()`` : si session est None, on en crée une.
         # Une Session réutilise les connexions TCP (keep-alive), comme un pool.
         self._department = department
@@ -200,10 +163,8 @@ class ApiAgendaEventSource(AgendaEventSource):
             if not results or offset >= total:
                 return  # dans un générateur, return = fin de l'itération
 
-    # Méthode « privée » (préfixe _) : détail d'implémentation HTTP.
-    # ``dict[str, Any]`` ≈ Map<String, Object> : le JSON décodé.
     def _fetch_page(self, where: str, offset: int) -> dict[str, Any]:
-        # Paramètres de query string (≈ UriComponentsBuilder.queryParam).
+        # Paramètres de query string.
         # requests se charge de l'encodage URL (espaces, guillemets…).
         params = {
             "where": where,
@@ -217,4 +178,4 @@ class ApiAgendaEventSource(AgendaEventSource):
         # NE lève PAS d'exception sur une erreur HTTP (contrairement à
         # RestTemplate qui lève HttpClientErrorException par défaut).
         response.raise_for_status()
-        return response.json()  # corps JSON → dict Python (≈ Jackson)
+        return response.json()  # corps JSON → dict Python
