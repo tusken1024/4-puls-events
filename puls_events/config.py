@@ -59,7 +59,7 @@ class Settings:
     faiss_directory: Path = Path("data/faiss")
     postgres_dsn: str = DEFAULT_POSTGRES_DSN
 
-    embedder: str = "sentence-transformers" #mistral ou ollama ou sentence-transformers
+    embedder: str = "ollama" #mistral ou ollama ou sentence-transformers
     mistral_api_key: str = ""
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "bge-m3"
