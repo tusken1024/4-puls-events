@@ -21,6 +21,12 @@ def test_event_source_api():
     assert isinstance(config.create_event_source(Settings(event_source="api")), OpenAgendaClient)
 
 
+def test_open_agenda_client_uses_department():
+    client = config.create_open_agenda_client(Settings(department="Paris"))
+    assert isinstance(client, OpenAgendaClient)
+    assert client._department == "Paris"
+
+
 def test_event_source_json():
     source = config.create_event_source(Settings(event_source="json", events_json_path=Path("x.json")))
     assert isinstance(source, JsonFileAgendaEventSource)
@@ -131,4 +137,4 @@ def test_settings_from_env(monkeypatch):
 
 def test_default_settings():
     settings = Settings()
-    assert (settings.event_source, settings.embedder, settings.vector_store) == ("api", "ollama", "faiss")
+    assert (settings.event_source, settings.embedder, settings.vector_store) == ("json", "sentence-transformers", "faiss")

@@ -48,14 +48,25 @@ def test_search_command(monkeypatch, capsys):
 
 
 def test_export_command_writes_raw_records(monkeypatch, tmp_path, capsys):
-    # Remplace la méthode de la vraie classe : aucun appel réseau
-    monkeypatch.setattr(main.OpenAgendaClient, "fetch_records", lambda self: iter([{"uid": "1"}, {"uid": "2"}]))
+    class FakeOpenAgendaClient:
+        def fetch_records(self):
+            return iter([{"uid": "1"}, {"uid": "2"}])
+
+    # Comme pour les autres commandes : on remplace la fabrique, aucun appel réseau
+    departments = []
+    monkeypatch.setattr(
+        config,
+        "create_open_agenda_client",
+        lambda settings: departments.append(settings.department) or FakeOpenAgendaClient(),
+    )
+    monkeypatch.setenv("DEPARTMENT", "Paris")
     output = tmp_path / "out" / "events.json"
 
     main.main(["export", str(output)])
 
     assert json.loads(output.read_text(encoding="utf-8")) == [{"uid": "1"}, {"uid": "2"}]
     assert "2 événements sauvegardés" in capsys.readouterr().out
+    assert departments == ["Paris"]  # la fabrique reçoit bien les paramètres lus
 
 
 def test_unknown_command_exits():

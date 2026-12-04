@@ -51,7 +51,7 @@ DEFAULT_POSTGRES_DSN = "postgresql://puls:puls@localhost:5432/puls_events"  # vo
 class Settings:
     """Tous les paramètres de l'application, avec leur valeur par défaut."""
 
-    event_source: str = "api"  # "api" (appel web) ou "json" (fichier local)
+    event_source: str = "json"  # "api" (appel web) ou "json" (fichier local)
     events_json_path: Path = Path("data/events.json")
     department: str = "Essonne"
     vector_store: str = "faiss"  # "faiss" ou "postgres"
@@ -59,7 +59,7 @@ class Settings:
     postgres_dsn: str = DEFAULT_POSTGRES_DSN
     # "mistral" (API, clé payante), "ollama" (serveur local)
     # ou "sentence-transformers" (modèle chargé dans le process Python)
-    embedder: str = "ollama"
+    embedder: str = "sentence-transformers"
     mistral_api_key: str = ""
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "bge-m3"
@@ -104,10 +104,20 @@ class Settings:
 # ``match`` (Python 3.10+) ≈ le ``switch`` moderne de Java ; ``case _`` ≈ ``default``.
 
 
+def create_open_agenda_client(settings: Settings) -> OpenAgendaClient:
+    """Le client de l'API, typé avec sa classe CONCRÈTE (et non l'interface).
+
+    Utilisé directement par la commande ``export``, qui a besoin de
+    ``fetch_records()`` : une méthode propre à ce client, hors interface
+    ``AgendaEventSource`` (≈ ``@Bean OpenAgendaClient`` injecté par sa classe).
+    """
+    return OpenAgendaClient(settings.department)
+
+
 def create_event_source(settings: Settings) -> AgendaEventSource:
     match settings.event_source:
         case "api":
-            return OpenAgendaClient(settings.department)
+            return create_open_agenda_client(settings)
         case "json":
             return JsonFileAgendaEventSource(settings.events_json_path)
         case other:
