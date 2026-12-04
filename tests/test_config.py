@@ -11,7 +11,7 @@ import pytest
 
 from puls_events import config
 from puls_events.config import Settings
-from puls_events.embedding import MistralEmbedder, OllamaEmbedder
+from puls_events.embedding import MistralEmbedder, OllamaEmbedder, SentenceTransformerEmbedder
 from puls_events.extraction import JsonFileAgendaEventSource, OpenAgendaClient
 from puls_events.service import IndexingService, SearchService
 from puls_events.storage import FaissVectorStore, PostgresVectorStore
@@ -49,7 +49,7 @@ def test_vector_store_postgres_creates_schema(monkeypatch):
     [
         (config.create_event_source, Settings(event_source="ftp"), "EVENT_SOURCE inconnu"),
         (lambda s: config.create_vector_store(s, 8), Settings(vector_store="mongo"), "VECTOR_STORE inconnu"),
-        (config.create_embedder, Settings(mistral_api_key=""), "MISTRAL_API_KEY manquante"),
+        (config.create_embedder, Settings(embedder="mistral", mistral_api_key=""), "MISTRAL_API_KEY manquante"),
         (config.create_embedder, Settings(embedder="openai"), "EMBEDDER inconnu"),
     ],
 )
@@ -73,6 +73,20 @@ def test_embedder_ollama_needs_no_key():
     assert embedder.dimension() == 768
 
 
+def test_embedder_sentence_transformers_needs_no_key_and_loads_nothing():
+    settings = Settings(
+        embedder="sentence-transformers",
+        sentence_transformer_model="sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+        sentence_transformer_dimension=384,
+    )
+
+    embedder = config.create_embedder(settings)
+
+    assert isinstance(embedder, SentenceTransformerEmbedder)
+    assert embedder.dimension() == 384
+    assert embedder._model is None  # rien n'est téléchargé à la construction
+
+
 def test_vector_store_gets_dimension_of_chosen_embedder(tmp_path):
     # La dimension de la base vient de l'embedder choisi : 768 pour ce modèle
     settings = Settings(embedder="ollama", ollama_dimension=768, faiss_directory=tmp_path)
@@ -81,7 +95,7 @@ def test_vector_store_gets_dimension_of_chosen_embedder(tmp_path):
 
 
 def test_services_are_assembled(tmp_path):
-    settings = Settings(mistral_api_key="fausse-cle", faiss_directory=tmp_path)
+    settings = Settings(embedder="mistral", mistral_api_key="fausse-cle", faiss_directory=tmp_path)
 
     indexing = config.create_indexing_service(settings)
     search = config.create_search_service(settings)
@@ -100,6 +114,8 @@ def test_settings_from_env(monkeypatch):
     monkeypatch.setenv("POSTGRES_DSN", "postgresql://u:p@db:5432/x")
     monkeypatch.setenv("EMBEDDER", "ollama")
     monkeypatch.setenv("OLLAMA_DIMENSION", "768")
+    monkeypatch.setenv("SENTENCE_TRANSFORMER_MODEL", "intfloat/multilingual-e5-small")
+    monkeypatch.setenv("SENTENCE_TRANSFORMER_DIMENSION", "384")
 
     settings = Settings.from_env()
 
@@ -109,8 +125,10 @@ def test_settings_from_env(monkeypatch):
     assert settings.postgres_dsn == "postgresql://u:p@db:5432/x"
     assert settings.embedder == "ollama"
     assert settings.ollama_dimension == 768  # chaîne "768" convertie en int
+    assert settings.sentence_transformer_model == "intfloat/multilingual-e5-small"
+    assert settings.sentence_transformer_dimension == 384
 
 
 def test_default_settings():
     settings = Settings()
-    assert (settings.event_source, settings.embedder, settings.vector_store) == ("api", "mistral", "faiss")
+    assert (settings.event_source, settings.embedder, settings.vector_store) == ("api", "ollama", "faiss")

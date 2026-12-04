@@ -20,7 +20,7 @@ classes d'implémentation : partout ailleurs, on ne manipule que des interfaces.
 Changer d'implémentation = changer une variable d'environnement (ou le .env),
 sans toucher au code :
     EVENT_SOURCE=api | json
-    EMBEDDER=mistral | ollama
+    EMBEDDER=mistral | ollama | sentence-transformers
     VECTOR_STORE=faiss | postgres
 """
 
@@ -34,7 +34,7 @@ import psycopg
 from dotenv import load_dotenv
 
 from puls_events.chunking import Chunker, RecursiveTextChunker
-from puls_events.embedding import Embedder, MistralEmbedder, OllamaEmbedder
+from puls_events.embedding import Embedder, MistralEmbedder, OllamaEmbedder, SentenceTransformerEmbedder
 from puls_events.extraction import AgendaEventSource, JsonFileAgendaEventSource, OpenAgendaClient
 from puls_events.service import IndexingService, SearchService
 from puls_events.storage import FaissVectorStore, PostgresVectorStore, VectorStore
@@ -57,11 +57,15 @@ class Settings:
     vector_store: str = "faiss"  # "faiss" ou "postgres"
     faiss_directory: Path = Path("data/faiss")
     postgres_dsn: str = DEFAULT_POSTGRES_DSN
-    embedder: str = "ollama"  # "mistral" (API, clé payante) ou "ollama" (modèle local)
+    # "mistral" (API, clé payante), "ollama" (serveur local)
+    # ou "sentence-transformers" (modèle chargé dans le process Python)
+    embedder: str = "ollama"
     mistral_api_key: str = ""
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "bge-m3"
     ollama_dimension: int = 1024  # doit correspondre au modèle Ollama choisi
+    sentence_transformer_model: str = "BAAI/bge-m3"  # nom du modèle sur Hugging Face
+    sentence_transformer_dimension: int = 1024  # doit correspondre au modèle choisi
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -87,6 +91,10 @@ class Settings:
             # int(...) : les variables d'environnement sont toujours des chaînes
             # (≈ Integer.parseInt ; Spring fait cette conversion tout seul).
             ollama_dimension=int(os.getenv("OLLAMA_DIMENSION", str(default.ollama_dimension))),
+            sentence_transformer_model=os.getenv("SENTENCE_TRANSFORMER_MODEL", default.sentence_transformer_model),
+            sentence_transformer_dimension=int(
+                os.getenv("SENTENCE_TRANSFORMER_DIMENSION", str(default.sentence_transformer_dimension))
+            ),
         )
 
 
@@ -122,8 +130,16 @@ def create_embedder(settings: Settings) -> Embedder:
                 base_url=settings.ollama_base_url,
                 dimension=settings.ollama_dimension,
             )
+        case "sentence-transformers":
+            # Construction instantanée : le modèle n'est chargé qu'au premier embed.
+            return SentenceTransformerEmbedder(
+                model_name=settings.sentence_transformer_model,
+                dimension=settings.sentence_transformer_dimension,
+            )
         case other:
-            raise ValueError(f"EMBEDDER inconnu : {other!r} (attendu : mistral, ollama)")
+            raise ValueError(
+                f"EMBEDDER inconnu : {other!r} (attendu : mistral, ollama, sentence-transformers)"
+            )
 
 
 def create_vector_store(settings: Settings, dimension: int) -> VectorStore:

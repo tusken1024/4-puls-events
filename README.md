@@ -26,7 +26,10 @@ cp .env.example .env
 Dans `.env`, choisis le modèle d'embedding :
 - `EMBEDDER=ollama` : modèle local, gratuit, sans clé (installer une fois le
   modèle avec `ollama pull bge-m3`) ;
-- `EMBEDDER=mistral` : API Mistral, renseigne alors `MISTRAL_API_KEY`.
+- `EMBEDDER=mistral` : API Mistral, renseigne alors `MISTRAL_API_KEY` ;
+- `EMBEDDER=sentence-transformers` : modèle chargé directement dans Python
+  (bibliothèque Sentence Transformers), sans serveur ni clé ; téléchargé
+  depuis Hugging Face au premier usage.
 
 ```bash
 uv run pytest -v
@@ -110,7 +113,8 @@ du dessous.
         │                                 │
         ├─► Embedder ◄────────────────────┤                   ← VECTORISATION
         │     ├─ MistralEmbedder          │                      (API Mistral)
-        │     └─ OllamaEmbedder           │                      (modèle local)
+        │     ├─ OllamaEmbedder           │                      (serveur local)
+        │     └─ SentenceTransformerEmbedder                     (modèle dans le process)
         │                                 │
         └─► VectorStore ◄─────────────────┘                   ← STOCKAGE
               ├─ FaissVectorStore           (fichiers locaux)
@@ -137,7 +141,8 @@ puls_events/                                    ≈ com.example.pulsevents
 ├── embedding/
 │   ├── embedder.py                             interface Embedder
 │   ├── mistral_embedder.py                     impl : mistral-embed (API)
-│   └── ollama_embedder.py                      impl : bge-m3 via Ollama (local)
+│   ├── ollama_embedder.py                      impl : bge-m3 via Ollama (local)
+│   └── sentence_transformer_embedder.py        impl : bge-m3 via Sentence Transformers (dans Python)
 ├── storage/
 │   ├── vector_store.py                         interface VectorStore
 │   ├── faiss_vector_store.py                   impl : FAISS
@@ -153,7 +158,7 @@ Dans `.env` (≈ `application.properties`) :
 
 ```
 EVENT_SOURCE=api        # ou json
-EMBEDDER=mistral        # ou ollama
+EMBEDDER=mistral        # ou ollama, sentence-transformers
 VECTOR_STORE=faiss      # ou postgres
 ```
 
@@ -312,16 +317,20 @@ décodées, `<script>`/`<style>` ignorés.
 Interface `Embedder` (≈ `EmbeddingModel` de Spring AI) : `dimension()`,
 `embed_documents(textes)`, `embed_query(question)`.
 
-Deux implémentations, choisies par `EMBEDDER` dans le `.env` :
+Trois implémentations, choisies par `EMBEDDER` dans le `.env` :
 
-| | `MistralEmbedder` | `OllamaEmbedder` |
-|---|---|---|
-| Modèle | `mistral-embed` | `bge-m3` (configurable : `OLLAMA_MODEL`) |
-| Où ? | API Mistral (internet) | serveur Ollama local (`http://localhost:11434`) |
-| Coût / clé | payant, `MISTRAL_API_KEY` | gratuit, sans clé |
-| Dimension | 1024 | 1024 pour bge-m3 (`OLLAMA_DIMENSION`, dépend du modèle) |
-| Classe LangChain cachée | `MistralAIEmbeddings` | `OllamaEmbeddings` (package `langchain-ollama`) |
-| Équivalent Spring AI | `MistralAiEmbeddingModel` | `OllamaEmbeddingModel` |
+| | `MistralEmbedder` | `OllamaEmbedder` | `SentenceTransformerEmbedder` |
+|---|---|---|---|
+| Modèle | `mistral-embed` | `bge-m3` (configurable : `OLLAMA_MODEL`) | `BAAI/bge-m3` (configurable : `SENTENCE_TRANSFORMER_MODEL`) |
+| Où ? | API Mistral (internet) | serveur Ollama local (`http://localhost:11434`) | dans le process Python (GPU CUDA si dispo, sinon CPU) |
+| Coût / clé | payant, `MISTRAL_API_KEY` | gratuit, sans clé | gratuit, sans clé, sans serveur |
+| Dimension | 1024 | 1024 pour bge-m3 (`OLLAMA_DIMENSION`, dépend du modèle) | 1024 pour bge-m3 (`SENTENCE_TRANSFORMER_DIMENSION`, vérifiée au chargement) |
+| Librairie cachée | `MistralAIEmbeddings` (LangChain) | `OllamaEmbeddings` (package `langchain-ollama`) | `SentenceTransformer` (package `sentence-transformers`, sans LangChain) |
+| Équivalent Spring AI | `MistralAiEmbeddingModel` | `OllamaEmbeddingModel` | `TransformersEmbeddingModel` (ONNX dans la JVM) |
+
+Avec `sentence-transformers`, le modèle est téléchargé une fois dans
+`~/.cache/huggingface` (≈ `~/.m2`), puis chargé **au premier embed seulement**
+(≈ `@Lazy`) : PyTorch et le modèle pèsent plusieurs Go en mémoire.
 
 **Ollama fait l'embedding, pas le découpage.** Ollama n'a aucun endpoint de
 découpage : couper un texte est un simple traitement de chaînes, fait par notre
