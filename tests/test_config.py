@@ -137,4 +137,4 @@ def test_settings_from_env(monkeypatch):
 
 def test_default_settings():
     settings = Settings()
-    assert (settings.events_source, settings.embedder, settings.vector_store) == ("file", "sentence-transformers", "faiss")
+    assert (settings.events_source, settings.embedder, settings.vector_store) == ("file", "ollama", "faiss")

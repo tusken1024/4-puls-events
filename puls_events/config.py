@@ -1,21 +1,9 @@
 """CONFIGURATION : lit les paramètres et assemble les objets de l'application.
 
->>> Équivalent Spring : ``application.properties`` + une classe ``@Configuration``
->>> avec des méthodes ``@Bean`` qui choisissent l'implémentation, par exemple :
->>>
->>>     @Bean
->>>     VectorStore vectorStore(Settings s, Embedder e) {
->>>         return switch (s.vectorStore()) {
->>>             case "faiss"    -> new FaissVectorStore(...);
->>>             case "postgres" -> new PostgresVectorStore(...);
->>>             default         -> throw new IllegalArgumentException(...);
->>>         };
->>>     }
-
-Approche Python : il n'y a pas de conteneur IoC standard (pas d'``@Autowired``,
-pas de scan de composants). On écrit donc nous-mêmes ces « méthodes @Bean »
-sous forme de fonctions ``create_xxx``. C'est le SEUL endroit qui connaît les
-classes d'implémentation : partout ailleurs, on ne manipule que des interfaces.
+Les objets sont créés et reliés entre eux par les fonctions ``create_xxx``
+(injection des dépendances par le constructeur). C'est le SEUL endroit qui
+connaît les classes d'implémentation : partout ailleurs, on ne manipule que
+des interfaces.
 
 Changer d'implémentation = changer une variable d'environnement (ou le .env),
 sans toucher au code :
@@ -40,11 +28,6 @@ from puls_events.service import IndexingService, SearchService
 from puls_events.storage import FaissVectorStore, PostgresVectorStore, VectorStore
 
 DEFAULT_POSTGRES_DSN = "postgresql://puls:puls@localhost:5432/puls_events"  # voir docker-compose.yml
-
-
-# =============================================================================
-# Paramètres (≈ une classe @ConfigurationProperties)
-# =============================================================================
 
 
 @dataclass(frozen=True)
@@ -73,7 +56,7 @@ class Settings:
 
         ``load_dotenv()`` copie le contenu de ``.env`` dans ``os.environ``
         (sans écraser une variable déjà définie dans le shell).
-        ``os.getenv(nom, défaut)`` ≈ ``System.getenv`` avec une valeur par défaut.
+        ``os.getenv(nom, défaut)`` renvoie la variable, ou ``défaut`` si elle est absente.
         """
         load_dotenv()
         default = cls()  # instance avec toutes les valeurs par défaut
@@ -107,7 +90,7 @@ def create_api_agenda_event_source(settings: Settings) -> ApiAgendaEventSource:
 
     Utilisée directement par la commande ``export``, qui a besoin de
     ``fetch_records()`` : une méthode propre à cette source, hors interface
-    ``AgendaEventSource`` (≈ ``@Bean ApiAgendaEventSource`` injecté par sa classe).
+    ``AgendaEventSource``.
     """
     return ApiAgendaEventSource(settings.department)
 
@@ -156,9 +139,9 @@ def create_vector_store(settings: Settings, dimension: int) -> VectorStore:
             return FaissVectorStore(dimension, settings.faiss_directory)
         case "postgres":
             # ``lambda: ...`` = fonction sans argument qui ouvre une nouvelle
-            # connexion à chaque appel (≈ un DataSource simple, sans pool).
+            # connexion à chaque appel (pas de pool de connexions).
             store = PostgresVectorStore(lambda: psycopg.connect(settings.postgres_dsn), dimension)
-            store.create_schema()  # ≈ initialisation du schéma au démarrage
+            store.create_schema()  # crée l'extension et la table au démarrage si besoin
             return store
         case other:
             raise ValueError(f"VECTOR_STORE inconnu : {other!r} (attendu : faiss, postgres)")

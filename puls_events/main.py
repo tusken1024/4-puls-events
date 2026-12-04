@@ -1,7 +1,4 @@
-"""Point d'entrée en ligne de commande.
-
->>> Équivalent Spring : la classe ``@SpringBootApplication`` + un
->>> ``CommandLineRunner`` (ou Spring Shell / picocli) avec trois commandes.
+"""Point d'entrée en ligne de commande, avec trois commandes.
 
     uv run 4-puls-events export [fichier]   API → fichier JSON (pour EVENTS_SOURCE=file)
     uv run 4-puls-events index              source → chunks → vecteurs → base
@@ -25,9 +22,14 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="4-puls-events", description="RAG sur les événements culturels")
     commands = parser.add_subparsers(dest="command", required=True)
 
+    # export
     export = commands.add_parser("export", help="sauvegarde les événements de l'API dans un fichier JSON")
     export.add_argument("file", nargs="?", help="fichier de sortie (défaut : EVENTS_FILE_PATH)")
+
+    # index
     commands.add_parser("index", help="(ré)indexe tous les événements dans la base vectorielle")
+
+    # search
     search = commands.add_parser("search", help="recherche les chunks les plus proches d'une question")
     search.add_argument("question")
     search.add_argument("-k", type=int, default=5, help="nombre de résultats")
@@ -59,7 +61,6 @@ def _export(settings: config.Settings, path: Path) -> None:
     print(f"{len(records)} événements sauvegardés dans {path}")
 
 
-# Exécuté seulement si on lance ``python -m puls_events.main`` (pas lors d'un
-# import) ≈ la méthode ``public static void main``.
+# Exécuté seulement si on lance ``python -m puls_events.main``, pas lors d'un import.
 if __name__ == "__main__":
     main()
