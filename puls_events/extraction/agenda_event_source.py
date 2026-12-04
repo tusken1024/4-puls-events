@@ -1,47 +1,28 @@
-"""Interface de la couche EXTRACTION : d'où viennent les événements.
+"""Interface de la couche EXTRACTION : sources des événements.
 
->>> Équivalent Spring :
->>>
->>>     public interface AgendaEventSource {
->>>         Stream<AgendaEvent> fetchEvents();
->>>     }
->>>
->>> avec deux implémentations : ``ApiAgendaEventSource`` (appel web) et
->>> ``FileAgendaEventSource`` (fichier JSON).
+Fournit les événements culturels à indexer, sans que le reste de
+l'application sache d'où ils viennent. Le choix de la source se fait par
+``EVENTS_SOURCE`` dans la configuration.
 
-Approche Python : il n'y a pas de mot-clé ``interface``. On utilise une classe
-abstraite ``ABC`` dont les méthodes sont marquées ``@abstractmethod``. C'est la
-convention de ce projet pour TOUTES les interfaces.
-  - ``AgendaEventSource()`` lève ``TypeError`` : impossible d'instancier une
-    classe abstraite ;
-  - une implémentation qui oublie une méthode ne peut pas non plus être
-    instanciée → l'erreur apparaît à la construction, pas au premier appel.
-Différence avec Java : la vérification a lieu à l'EXÉCUTION, pas à la
-compilation.
-
-Pourquoi c'est un choix « à la Java » : en Python pur, on se contente souvent
-du *duck typing* (tout objet qui a une méthode ``fetch_events`` convient, sans
-déclarer d'interface) ou de ``typing.Protocol``. ABC rend le contrat explicite
-et visible dans le code, ce qui est plus lisible quand on vient de Java.
+Deux implémentations : ``ApiAgendaEventSource`` (appel web) et
+``FileAgendaEventSource`` (fichier JSON).
 """
 
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterator  # ≈ java.util.Iterator / Stream<T>
+from collections.abc import Iterator
 
 from puls_events.model import AgendaEvent
 
 
-# ``class AgendaEventSource(ABC)`` : les parenthèses indiquent l'héritage.
 class AgendaEventSource(ABC):
     """Source d'événements culturels, quelle que soit son origine."""
 
     @abstractmethod
     def fetch_events(self) -> Iterator[AgendaEvent]:
-        """Renvoie les événements un par un (paresseusement, comme un Stream).
+        """Renvoie les événements un par un (lazy loading).
 
         Les événements sont produits au fur et à mesure de la consommation :
         on n'a jamais besoin de tous les avoir en mémoire en même temps.
         """
-        # Pas de corps : la docstring suffit (≈ méthode d'interface sans code).

@@ -1,8 +1,5 @@
 """Couche EXTRACTION : récupérer les événements culturels.
 
->>> Équivalent Spring : un package ``extraction`` avec une interface et ses
->>> implémentations.
-
   - ``AgendaEventSource``     : l'interface
   - ``ApiAgendaEventSource``  : implémentation appel web (API OpenDataSoft)
   - ``FileAgendaEventSource`` : implémentation fichier JSON local
