@@ -1,22 +1,11 @@
 """Service d'INDEXATION : orchestre les couches extraction → découpage → vectorisation → stockage.
 
->>> Équivalent Spring :
->>>
->>>     @Service
->>>     public class IndexingService {
->>>         private final AgendaEventSource source;
->>>         private final Chunker chunker;
->>>         private final Embedder embedder;
->>>         private final VectorStore store;
->>>         // constructeur avec injection des 4 interfaces
->>>     }
+Le service reçoit ses 4 dépendances dans son constructeur et ne connaît QUE
+leurs interfaces : il ne sait pas si les événements viennent du web ou d'un
+fichier, ni si la base est FAISS ou PostgreSQL. C'est la configuration
+(``puls_events/config.py``) qui choisit les implémentations.
 
-Le service ne connaît QUE des interfaces : il ne sait pas si les événements
-viennent du web ou d'un fichier, ni si la base est FAISS ou PostgreSQL. C'est
-la configuration (``puls_events/config.py``) qui choisit les implémentations.
-
-Pas d'interface pour le service lui-même : une seule implémentation est
-prévue (même pratique qu'un ``@Service`` sans interface en Spring).
+Pas d'interface pour le service lui-même : une seule implémentation est prévue.
 """
 
 from __future__ import annotations
@@ -34,7 +23,7 @@ DEFAULT_BATCH_SIZE = 64  # nombre de chunks vectorisés par appel à l'API d'emb
 
 @dataclass(frozen=True)
 class IndexingReport:
-    """Bilan d'une indexation (≈ un petit DTO de retour)."""
+    """Bilan d'une indexation : nombre d'événements lus et de chunks stockés."""
 
     events: int
     chunks: int
@@ -72,16 +61,26 @@ class IndexingService:
         batch: list[Chunk] = []
         for event in self._source.fetch_events():
             event_count += 1  # Python n'a pas d'opérateur ++
-            batch.extend(self._chunker.chunk(event))
+            event_chunks = self._chunker.chunk(event)
+            batch.extend(event_chunks)  # ajoute les chunks de l'événement au lot
+
+            # Lot plein : on le vectorise, on le stocke, puis on repart d'un lot vide.
             if len(batch) >= self._batch_size:
                 chunk_count += self._embed_and_store(batch)
                 batch = []
-        if batch:  # dernier lot, incomplet
+
+        # Dernier lot, incomplet (s'il reste des chunks).
+        if batch:
             chunk_count += self._embed_and_store(batch)
 
         return IndexingReport(events=event_count, chunks=chunk_count)
 
     def _embed_and_store(self, chunks: list[Chunk]) -> int:
-        vectors = self._embedder.embed_documents([c.text for c in chunks])
+        """Vectorise un lot de chunks, le stocke et renvoie le nombre de chunks."""
+        texts = []
+        for chunk in chunks:
+            texts.append(chunk.text)
+
+        vectors = self._embedder.embed_documents(texts)  # un vecteur par texte
         self._store.add(chunks, vectors)
         return len(chunks)

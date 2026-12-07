@@ -1,20 +1,14 @@
 """Implémentation PostgreSQL de ``VectorStore`` : une table avec l'extension pgvector.
 
->>> Équivalent Spring :
->>>
->>>     @Repository
->>>     public class PostgresVectorStore implements VectorStore {
->>>         private final JdbcTemplate jdbc;   // ici : psycopg + du SQL écrit à la main
->>>     }
-
 pgvector ajoute à PostgreSQL :
   - un type de colonne ``vector(1024)`` ;
   - l'opérateur ``<=>`` = distance cosinus (0 = identique, 2 = opposé).
 On renvoie ``score = 1 - distance`` = similarité cosinus, comme FAISS.
 
-``psycopg`` (version 3) est le driver PostgreSQL de référence en Python
-(≈ le driver JDBC). Placeholders : ``%s`` ou ``%(nom)s`` (≈ ``?`` ou ``:nom``
-d'un PreparedStatement) ; ne jamais concaténer des valeurs dans le SQL.
+``psycopg`` (version 3) est le driver PostgreSQL de référence en Python.
+Les valeurs sont passées par des placeholders ``%s`` ou ``%(nom)s`` : psycopg
+les envoie séparément du SQL. Ne jamais concaténer des valeurs dans le texte
+SQL (risque d'injection SQL).
 """
 
 from __future__ import annotations
@@ -37,7 +31,7 @@ class PostgresVectorStore(VectorStore):
 
     def __init__(
         self,
-        # ``connect`` : fonction qui ouvre une connexion (≈ ``DataSource::getConnection``).
+        # ``connect`` : fonction sans argument qui ouvre une nouvelle connexion.
         # La config passe ``lambda: psycopg.connect(dsn)`` ; les tests unitaires
         # passent une fausse connexion.
         connect: Callable[[], psycopg.Connection],
@@ -54,18 +48,18 @@ class PostgresVectorStore(VectorStore):
         self._table = table
 
     def create_schema(self) -> None:
-        """Crée l'extension et la table si besoin (≈ ``schema.sql`` / une migration Flyway).
+        """Crée l'extension et la table si elles n'existent pas encore.
 
         Pas dans l'interface : FAISS n'a pas de schéma. C'est la configuration
         (``puls_events/config.py``) qui l'appelle au démarrage.
         """
-        # ``with connexion:`` ≈ try-with-resources + transaction :
-        #   - sortie normale → COMMIT puis fermeture ;
-        #   - exception     → ROLLBACK puis fermeture.
+        # ``with connexion:`` ouvre une transaction et ferme la connexion à la fin :
+        #   - sortie normale du bloc → COMMIT puis fermeture ;
+        #   - exception             → ROLLBACK puis fermeture.
         with self._connect() as conn:
             conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
-            # DDL : la dimension (un int) est insérée dans le texte, ce n'est
-            # pas une donnée utilisateur.
+            # La dimension (un int) est insérée dans le texte : ce n'est pas
+            # une donnée utilisateur, il n'y a pas de risque d'injection.
             conn.execute(
                 f"""
                 CREATE TABLE IF NOT EXISTS {self._table} (
@@ -82,51 +76,61 @@ class PostgresVectorStore(VectorStore):
         check_add_arguments(chunks, vectors, self._dimension)
         if not chunks:
             return
-        rows = [
-            (c.id, c.event_uid, c.text, Jsonb(c.metadata), _to_pgvector(v))
-            for c, v in zip(chunks, vectors)
-        ]
+
+        # Une ligne (tuple) par chunk, dans l'ordre des colonnes de l'INSERT.
+        rows = []
+        for chunk, vector in zip(chunks, vectors):
+            rows.append((chunk.id, chunk.event_uid, chunk.text, Jsonb(chunk.metadata), _to_pgvector(vector)))
+
+        sql = (
+            f"INSERT INTO {self._table} (id, event_uid, text, metadata, embedding) "
+            # ``%s::vector`` : la chaîne '[0.1,0.2,…]' est convertie en type vector.
+            "VALUES (%s, %s, %s, %s, %s::vector)"
+        )
         try:
+            # Deux ``with`` sur une seule ligne : on ouvre la connexion, puis un
+            # curseur sur cette connexion. Les deux sont fermés à la fin du bloc.
             with self._connect() as conn, conn.cursor() as cursor:
-                # executemany ≈ JdbcTemplate.batchUpdate : une requête, plusieurs lignes.
-                # ``%s::vector`` : la chaîne '[0.1,0.2,…]' est convertie en type vector.
-                cursor.executemany(
-                    f"INSERT INTO {self._table} (id, event_uid, text, metadata, embedding) "
-                    "VALUES (%s, %s, %s, %s, %s::vector)",
-                    rows,
-                )
+                # executemany : la même requête exécutée pour chaque ligne,
+                # dans une seule transaction.
+                cursor.executemany(sql, rows)
         except psycopg.errors.UniqueViolation as error:
             # Le ROLLBACK a déjà eu lieu (sortie du ``with`` par exception) :
-            # rien n'a été inséré. On traduit l'erreur technique en erreur du
-            # contrat VectorStore (≈ DuplicateKeyException de Spring).
-            # ``raise ... from error`` garde la cause (≈ new X(msg, cause)).
+            # rien n'a été inséré. On traduit l'erreur PostgreSQL en erreur du
+            # contrat VectorStore.
+            # ``raise ... from error`` garde l'erreur d'origine comme cause.
             raise ValueError(f"id de chunk déjà présent : {error}") from error
 
     def search(self, query_vector: list[float], k: int = 5) -> list[SearchResult]:
         if k <= 0:
             return []
+
+        # ``ORDER BY embedding <=> q`` : tri par distance cosinus croissante.
+        sql = f"""
+            SELECT id, event_uid, text, metadata, 1 - (embedding <=> %(q)s::vector) AS score
+            FROM {self._table}
+            ORDER BY embedding <=> %(q)s::vector
+            LIMIT %(k)s
+        """
+        params = {"q": _to_pgvector(query_vector), "k": k}
         with self._connect() as conn:
-            # ``ORDER BY embedding <=> q`` : tri par distance cosinus croissante.
-            rows = conn.execute(
-                f"""
-                SELECT id, event_uid, text, metadata, 1 - (embedding <=> %(q)s::vector) AS score
-                FROM {self._table}
-                ORDER BY embedding <=> %(q)s::vector
-                LIMIT %(k)s
-                """,
-                {"q": _to_pgvector(query_vector), "k": k},
-            ).fetchall()
-        # Chaque ligne est un tuple (≈ ResultSet) ; on le « déballe » en variables
-        # (≈ un RowMapper). psycopg convertit déjà JSONB → dict.
-        return [
-            SearchResult(chunk=Chunk(id=id_, event_uid=event_uid, text=text, metadata=metadata), score=float(score))
-            for id_, event_uid, text, metadata, score in rows
-        ]
+            rows = conn.execute(sql, params).fetchall()
+
+        # Chaque ligne est un tuple (id, event_uid, text, metadata, score).
+        # psycopg convertit déjà la colonne JSONB en dict Python.
+        results = []
+        for row in rows:
+            # On « déballe » le tuple : chaque variable reçoit une colonne.
+            chunk_id, event_uid, text, metadata, score = row
+            chunk = Chunk(id=chunk_id, event_uid=event_uid, text=text, metadata=metadata)
+            results.append(SearchResult(chunk=chunk, score=float(score)))
+        return results
 
     def count(self) -> int:
         with self._connect() as conn:
-            # fetchone() renvoie un tuple d'une colonne : (42,) → on prend [0]
-            return conn.execute(f"SELECT count(*) FROM {self._table}").fetchone()[0]
+            row = conn.execute(f"SELECT count(*) FROM {self._table}").fetchone()
+        # fetchone() renvoie un tuple d'une seule colonne, ex. (42,) : on prend [0].
+        return row[0]
 
     def clear(self) -> None:
         with self._connect() as conn:
@@ -135,4 +139,8 @@ class PostgresVectorStore(VectorStore):
 
 def _to_pgvector(vector: list[float]) -> str:
     """``[0.1, 0.2]`` → ``"[0.1,0.2]"`` : format texte accepté par le type ``vector``."""
-    return "[" + ",".join(str(float(x)) for x in vector) + "]"
+    numbers = []
+    for x in vector:
+        numbers.append(str(float(x)))
+    # ",".join(liste) colle les éléments en les séparant par des virgules.
+    return "[" + ",".join(numbers) + "]"

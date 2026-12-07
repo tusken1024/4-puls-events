@@ -1,15 +1,7 @@
 """Interface de la couche STOCKAGE : la base vectorielle.
 
->>> Équivalent Spring AI : l'interface ``VectorStore`` (implémentations
->>> ``PgVectorStore``, ``RedisVectorStore``…), ou en Spring Data classique un
->>> ``Repository`` avec plusieurs implémentations.
->>>
->>>     public interface VectorStore {
->>>         void add(List<Chunk> chunks, List<float[]> vectors);
->>>         List<SearchResult> search(float[] queryVector, int k);
->>>         int count();
->>>         void clear();
->>>     }
+Une base vectorielle enregistre des chunks avec leur vecteur, puis retrouve
+les chunks dont le vecteur est le plus proche de celui d'une question.
 
 Deux implémentations interchangeables :
   - ``FaissVectorStore``    : index FAISS en mémoire, sauvegardé dans des fichiers ;
@@ -51,19 +43,23 @@ class VectorStore(ABC):
         """Supprime tous les chunks (avant une réindexation complète)."""
 
 
-# Validation commune aux deux implémentations (fonction du module, ≈ méthode
-# ``static`` d'une classe utilitaire). Appelée au début de chaque ``add``.
-#
-# Approche Python : en Java on aurait peut-être une classe abstraite
-# ``AbstractVectorStore`` (template method). Ici une simple fonction partagée
-# suffit et garde l'interface « pure ».
+# Validation commune aux deux implémentations, appelée au début de chaque
+# ``add``. Une simple fonction du module suffit : pas besoin de classe.
 def check_add_arguments(chunks: list[Chunk], vectors: list[list[float]], dimension: int) -> None:
     """Lève ``ValueError`` si les arguments de ``add`` sont incohérents."""
     if len(chunks) != len(vectors):
         raise ValueError(f"{len(chunks)} chunks mais {len(vectors)} vecteurs")
-    for chunk, vector in zip(chunks, vectors):  # zip ≈ parcourir deux listes en parallèle
+
+    # zip(a, b) parcourt les deux listes en parallèle : (chunks[0], vectors[0]),
+    # (chunks[1], vectors[1]), etc.
+    for chunk, vector in zip(chunks, vectors):
         if len(vector) != dimension:
             raise ValueError(f"vecteur de dimension {len(vector)} pour {chunk.id}, attendu {dimension}")
-    ids = [c.id for c in chunks]
-    if len(set(ids)) != len(ids):
-        raise ValueError("ids de chunks en double dans le même ajout")
+
+    # Un set (ensemble) ne contient jamais deux fois la même valeur : on s'en
+    # sert pour repérer les ids déjà vus.
+    seen_ids = set()
+    for chunk in chunks:
+        if chunk.id in seen_ids:
+            raise ValueError("ids de chunks en double dans le même ajout")
+        seen_ids.add(chunk.id)

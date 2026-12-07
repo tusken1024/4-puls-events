@@ -1,13 +1,9 @@
 """Tests de CONTRAT de ``VectorStore`` : les mêmes tests pour FAISS et PostgreSQL.
 
->>> Équivalent JUnit 5 : une classe de test abstraite ``VectorStoreContractTest``
->>> avec une méthode abstraite ``createStore()``, et deux sous-classes
->>> ``FaissVectorStoreTest`` / ``PostgresVectorStoreTest``.
-
-Approche Python : au lieu de l'héritage de classes de test, on PARAMÈTRE la
-fixture ``store`` : pytest exécute chaque test une fois par implémentation
-(``[faiss]`` et ``[postgres]`` dans le rapport). Si les deux passent, elles sont
-réellement interchangeables (principe de substitution de Liskov).
+On PARAMÈTRE la fixture ``store`` : pytest exécute chaque test une fois par
+implémentation (``[faiss]`` et ``[postgres]`` dans le rapport). Si les deux
+passent, elles sont réellement interchangeables (principe de substitution de
+Liskov).
 
 La variante PostgreSQL est marquée ``integration`` (base réelle requise) :
     docker compose up -d
@@ -39,20 +35,26 @@ def store(request, tmp_path):
         postgres = PostgresVectorStore(lambda: psycopg.connect(dsn), DIMENSION, table=TEST_TABLE)
         postgres.create_schema()
         postgres.clear()
-        yield postgres  # le test s'exécute ici
-        postgres.clear()  # nettoyage après le test (≈ @AfterEach)
+        # ``yield`` dans une fixture : le test s'exécute à ce moment-là, puis
+        # le code après le yield sert de nettoyage.
+        yield postgres
+        postgres.clear()
 
 
-def chunk(chunk_id: str, text: str = "texte", **metadata) -> Chunk:
-    return Chunk(id=chunk_id, event_uid=chunk_id.split("-")[0], text=text, metadata=metadata)
+def chunk(chunk_id: str) -> Chunk:
+    """Chunk de test : "a-0" → Chunk(id="a-0", event_uid="a", text="texte")."""
+    event_uid = chunk_id.split("-")[0]  # "a-0".split("-") → ["a", "0"]
+    return Chunk(id=chunk_id, event_uid=event_uid, text="texte")
 
 
 # Trois vecteurs « orthogonaux » faciles à raisonner : x, y, z
-X, Y, Z = [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]
+X = [1.0, 0.0, 0.0]
+Y = [0.0, 1.0, 0.0]
+Z = [0.0, 0.0, 1.0]
 
 
 def test_implements_interface(store):
-    assert isinstance(store, VectorStore)  # ≈ store instanceof VectorStore
+    assert isinstance(store, VectorStore)
 
 
 def test_empty_store(store):
@@ -71,8 +73,11 @@ def test_search_returns_closest_first_with_cosine_score(store):
     # Question proche de x, un peu de y, pas du tout de z
     results = store.search([0.9, 0.1, 0.0], k=3)
 
-    assert [r.chunk.id for r in results] == ["x-0", "y-0", "z-0"]
-    # pytest.approx ≈ assertEquals(expected, actual, delta) pour les flottants
+    assert len(results) == 3
+    assert results[0].chunk.id == "x-0"
+    assert results[1].chunk.id == "y-0"
+    assert results[2].chunk.id == "z-0"
+    # pytest.approx : égalité de nombres à virgule, avec une tolérance (abs)
     assert results[0].score == pytest.approx(0.9939, abs=1e-3)
     assert results[2].score == pytest.approx(0.0, abs=1e-6)
 

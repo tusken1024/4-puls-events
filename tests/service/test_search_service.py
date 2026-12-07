@@ -14,24 +14,31 @@ def test_search_embeds_question_and_queries_store():
     embedder = FakeEmbedder()
     store = FakeVectorStore(search_results=expected)
 
-    results = SearchService(embedder, store).search("concert de jazz", k=3)
+    service = SearchService(embedder, store)
+
+    results = service.search("concert de jazz", k=3)
 
     assert results == expected
+    # La question a été vectorisée…
     assert embedder.query_calls == ["concert de jazz"]
-    assert store.search_calls == [(embedder._vector("concert de jazz"), 3)]
+    # … puis son vecteur envoyé à la base, avec k
+    question_vector = embedder._vector("concert de jazz")
+    assert store.search_calls == [(question_vector, 3)]
 
 
 @pytest.mark.parametrize("question", ["", "   "])
 def test_empty_question_is_rejected(question):
+    service = SearchService(FakeEmbedder(), FakeVectorStore())
+
     with pytest.raises(ValueError, match="vide"):
-        SearchService(FakeEmbedder(), FakeVectorStore()).search(question)
+        service.search(question)
 
 
 def test_index_then_search_end_to_end_with_faiss():
     """Scénario complet sans réseau : vrai découpeur + vraie base FAISS en mémoire.
 
-    ≈ un test d'intégration « slice » Spring : plusieurs vraies couches
-    assemblées, seul le service externe (Mistral) est remplacé par un faux.
+    Plusieurs vraies couches sont assemblées ; seuls la source et le modèle
+    d'embedding (qui utiliseraient le réseau) sont remplacés par des faux.
     """
     events = [
         AgendaEvent.from_record({"uid": "1", "title_fr": "Concert de jazz", "location_city": "Évry"}),
@@ -41,8 +48,11 @@ def test_index_then_search_end_to_end_with_faiss():
     embedder = FakeEmbedder(dimension=64)
     store = FaissVectorStore(embedder.dimension())  # en mémoire
 
-    IndexingService(FakeAgendaEventSource(events), RecursiveTextChunker(), embedder, store).index_all()
-    results = SearchService(embedder, store).search("un concert de jazz ?", k=2)
+    indexing_service = IndexingService(FakeAgendaEventSource(events), RecursiveTextChunker(), embedder, store)
+    search_service = SearchService(embedder, store)
+
+    indexing_service.index_all()
+    results = search_service.search("un concert de jazz ?", k=2)
 
     assert results[0].chunk.metadata["title"] == "Concert de jazz"
     assert results[0].score > results[1].score

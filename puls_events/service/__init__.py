@@ -1,4 +1,4 @@
-"""Couche SERVICE : orchestration des autres couches (≈ classes ``@Service``).
+"""Couche SERVICE : orchestration des autres couches.
 
   - ``IndexingService`` : source → chunks → vecteurs → base vectorielle
   - ``SearchService``   : question → chunks les plus proches

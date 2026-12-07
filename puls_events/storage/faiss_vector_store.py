@@ -1,10 +1,5 @@
 """Implémentation FAISS de ``VectorStore`` : index en mémoire + fichiers sur disque.
 
->>> Équivalent Spring :
->>>
->>>     @Component
->>>     public class FaissVectorStore implements VectorStore { ... }
-
 FAISS (Facebook AI Similarity Search) est une librairie C++ (utilisée ici via
 son binding Python ``faiss-cpu``) qui calcule très vite les vecteurs les plus
 proches. Ce n'est PAS une base de données : elle ne stocke que des vecteurs,
@@ -40,43 +35,67 @@ CHUNKS_FILE = "chunks.json"
 
 
 class FaissVectorStore(VectorStore):
-    """Base vectorielle FAISS, persistée dans un dossier (ou seulement en mémoire)."""
+    """Base vectorielle FAISS, sauvegardée dans un dossier (ou seulement en mémoire)."""
 
     def __init__(self, dimension: int, directory: Path | str | None = None) -> None:
         """``directory=None`` : tout reste en mémoire (pratique pour les tests)."""
         self._dimension = dimension
-        self._directory = Path(directory) if directory else None
+
+        if directory:
+            self._directory = Path(directory)
+        else:
+            self._directory = None
+
         self._index = faiss.IndexFlatIP(dimension)
         self._chunks: list[Chunk] = []
+
         # Recharge la sauvegarde précédente si elle existe.
-        if self._directory and (self._directory / INDEX_FILE).exists():
+        if self._directory is not None and (self._directory / INDEX_FILE).exists():
             self._load()
 
     def add(self, chunks: list[Chunk], vectors: list[list[float]]) -> None:
         check_add_arguments(chunks, vectors, self._dimension)
+
         # Vérification des doublons AVANT toute modification → tout ou rien.
-        existing_ids = {c.id for c in self._chunks}  # compréhension de set ≈ Collectors.toSet()
-        duplicates = [c.id for c in chunks if c.id in existing_ids]
+        existing_ids = set()
+        for existing_chunk in self._chunks:
+            existing_ids.add(existing_chunk.id)
+
+        duplicates = []
+        for chunk in chunks:
+            if chunk.id in existing_ids:
+                duplicates.append(chunk.id)
         if duplicates:
             raise ValueError(f"ids déjà présents : {duplicates}")
+
         if not chunks:
             return
 
         self._index.add(_to_normalized_matrix(vectors))
-        self._chunks.extend(chunks)
+        self._chunks.extend(chunks)  # extend : ajoute tous les éléments à la fin
         self._save()
 
     def search(self, query_vector: list[float], k: int = 5) -> list[SearchResult]:
-        if self._index.ntotal == 0 or k <= 0:  # ntotal = nombre de vecteurs dans l'index
+        total = self._index.ntotal  # ntotal = nombre de vecteurs dans l'index
+        if total == 0 or k <= 0:
             return []
+
         # FAISS cherche pour plusieurs questions à la fois : on lui passe une
-        # matrice d'1 ligne, et il renvoie deux matrices (scores, positions).
-        scores, positions = self._index.search(_to_normalized_matrix([query_vector]), min(k, self._index.ntotal))
-        # scores[0] / positions[0] = résultats de notre unique question
-        return [
-            SearchResult(chunk=self._chunks[position], score=float(score))
-            for score, position in zip(scores[0], positions[0])
-        ]
+        # matrice d'UNE seule ligne (notre question).
+        query_matrix = _to_normalized_matrix([query_vector])
+        # On ne peut pas demander plus de résultats qu'il n'y a de vecteurs.
+        k = min(k, total)
+        # FAISS renvoie deux matrices : les scores et les positions des
+        # vecteurs trouvés, une ligne par question.
+        scores, positions = self._index.search(query_matrix, k)
+
+        # Ligne 0 = résultats de notre unique question.
+        results = []
+        for i in range(k):
+            position = positions[0][i]
+            score = float(scores[0][i])  # nombre numpy → float Python
+            results.append(SearchResult(chunk=self._chunks[position], score=score))
+        return results
 
     def count(self) -> int:
         return self._index.ntotal
@@ -86,33 +105,44 @@ class FaissVectorStore(VectorStore):
         self._chunks.clear()
         self._save()
 
-    # --- Persistance (méthodes privées) --------------------------------------
+    # --- Sauvegarde sur disque (méthodes privées) ----------------------------
 
     def _save(self) -> None:
         if self._directory is None:
-            return
-        # mkdir(parents=True, exist_ok=True) ≈ Files.createDirectories
+            return  # mode mémoire : rien à écrire
+
+        # Crée le dossier, et ses dossiers parents, s'il n'existe pas encore.
         self._directory.mkdir(parents=True, exist_ok=True)
+
         faiss.write_index(self._index, str(self._directory / INDEX_FILE))
-        # asdict(chunk) : dataclass → dict, puis json.dumps → texte JSON
-        # (≈ objectMapper.writeValueAsString(chunks))
-        chunks_json = json.dumps([asdict(c) for c in self._chunks], ensure_ascii=False)
+
+        # asdict(chunk) transforme la dataclass en dict, que json sait écrire.
+        chunk_dicts = []
+        for chunk in self._chunks:
+            chunk_dicts.append(asdict(chunk))
+        # ensure_ascii=False : garde les accents lisibles dans le fichier.
+        chunks_json = json.dumps(chunk_dicts, ensure_ascii=False)
         (self._directory / CHUNKS_FILE).write_text(chunks_json, encoding="utf-8")
 
     def _load(self) -> None:
-        assert self._directory is not None  # garanti par l'appelant ; aide l'analyseur de types
         index = faiss.read_index(str(self._directory / INDEX_FILE))
         if index.d != self._dimension:  # d = dimension des vecteurs de l'index
             raise ValueError(f"index FAISS de dimension {index.d}, attendu {self._dimension}")
-        records = json.loads((self._directory / CHUNKS_FILE).read_text(encoding="utf-8"))
+
+        chunk_dicts = json.loads((self._directory / CHUNKS_FILE).read_text(encoding="utf-8"))
+
+        chunks = []
+        for chunk_dict in chunk_dicts:
+            # ``Chunk(**chunk_dict)`` : les clés du dict deviennent des
+            # arguments nommés → Chunk(id=..., event_uid=..., text=..., metadata=...).
+            chunks.append(Chunk(**chunk_dict))
+
         self._index = index
-        # ``Chunk(**record)`` : le dict est « déballé » en arguments nommés
-        # (Chunk(id=..., event_uid=..., text=..., metadata=...)).
-        self._chunks = [Chunk(**record) for record in records]
+        self._chunks = chunks
 
 
 def _to_normalized_matrix(vectors: list[list[float]]) -> np.ndarray:
     """Liste de vecteurs → matrice numpy float32 dont chaque ligne a une longueur 1."""
-    matrix = np.array(vectors, dtype="float32")  # ≈ float[][] ; FAISS exige float32
-    faiss.normalize_L2(matrix)  # modifie la matrice sur place
+    matrix = np.array(vectors, dtype="float32")  # FAISS exige des float32
+    faiss.normalize_L2(matrix)  # modifie la matrice sur place (ne renvoie rien)
     return matrix

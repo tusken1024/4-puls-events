@@ -1,9 +1,6 @@
 """Faux objets (test doubles) réutilisés par plusieurs fichiers de test.
 
->>> Équivalent Spring : des stubs écrits à la main dans ``src/test/java``, à la
->>> place de ``@MockBean`` / Mockito.
-
-Chaque faux implémente la MÊME interface que la vraie classe : on peut donc
+Ils sont écrits à la main, sans librairie de mock. Chaque faux implémente la MÊME interface que la vraie classe : on peut donc
 l'injecter partout où l'interface est attendue. C'est tout l'intérêt d'avoir
 des interfaces entre les couches.
 """
@@ -29,7 +26,7 @@ class FakeAgendaEventSource(AgendaEventSource):
         self.events = events
 
     def fetch_events(self) -> Iterator[AgendaEvent]:
-        # iter(liste) ≈ liste.iterator()
+        # iter(liste) renvoie un itérateur sur la liste, comme une vraie source.
         return iter(self.events)
 
 
@@ -50,8 +47,11 @@ class FakeEmbedder(Embedder):
         return self._dimension
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        self.document_calls.append(list(texts))
-        return [self._vector(t) for t in texts]
+        self.document_calls.append(list(texts))  # copie de la liste reçue
+        vectors = []
+        for text in texts:
+            vectors.append(self._vector(text))
+        return vectors
 
     def embed_query(self, text: str) -> list[float]:
         self.query_calls.append(text)
@@ -75,7 +75,9 @@ class FakeVectorStore(VectorStore):
         self.add_calls = 0
         self.clear_calls = 0
         self.search_calls: list[tuple[list[float], int]] = []
-        self._search_results = search_results or []
+        if search_results is None:
+            search_results = []
+        self._search_results = search_results
 
     def add(self, chunks: list[Chunk], vectors: list[list[float]]) -> None:
         self.add_calls += 1

@@ -1,8 +1,6 @@
 """Tests UNITAIRES de ``PostgresVectorStore``, avec une fausse connexion.
 
->>> Équivalent Spring : tester un ``@Repository`` en mockant le ``JdbcTemplate``
->>> pour vérifier le SQL et les paramètres envoyés, sans base de données.
-
+On vérifie le SQL et les paramètres envoyés, sans base de données.
 Le comportement réel contre PostgreSQL est vérifié par les tests de contrat
 (``test_vector_store_contract.py``, variante ``postgres``, marquée integration).
 """
@@ -22,11 +20,13 @@ from puls_events.storage import PostgresVectorStore
 
 class FakeCursor:
     def __init__(self, connection, rows=None):
+        if rows is None:
+            rows = []
         self._connection = connection
-        self._rows = rows or []
+        self._rows = rows
 
-    # __enter__ / __exit__ : rendent l'objet utilisable avec ``with``
-    # (≈ implémenter AutoCloseable pour le try-with-resources).
+    # __enter__ / __exit__ : rendent l'objet utilisable avec ``with``.
+    # __enter__ est appelé à l'entrée du bloc, __exit__ à la sortie.
     def __enter__(self):
         return self
 
@@ -47,8 +47,10 @@ class FakeCursor:
 
 class FakeConnection:
     def __init__(self, rows=None, error=None):
+        if rows is None:
+            rows = []
         self.statements = []  # (sql, paramètres) de chaque requête reçue
-        self.rows = rows or []  # lignes renvoyées par execute(...).fetchall()
+        self.rows = rows  # lignes renvoyées par execute(...).fetchall()
         self.error = error  # exception à lever lors d'un executemany
 
     def __enter__(self):
@@ -66,9 +68,17 @@ class FakeConnection:
 
 
 def make_store(connection, dimension=3):
-    # ``lambda: connection`` : la « fabrique de connexions » renvoie toujours
-    # la même fausse connexion (≈ un DataSource mocké).
+    # ``lambda: connection`` : petite fonction sans argument qui renvoie
+    # toujours la même fausse connexion.
     return PostgresVectorStore(lambda: connection, dimension)
+
+
+def executed_sql(connection):
+    """Liste des requêtes SQL reçues par la fausse connexion (sans paramètres)."""
+    sql_list = []
+    for sql, _params in connection.statements:  # _params : valeur ignorée
+        sql_list.append(sql)
+    return sql_list
 
 
 # =============================================================================
@@ -80,7 +90,7 @@ def test_create_schema_creates_extension_and_table_with_dimension():
     connection = FakeConnection()
     make_store(connection, dimension=1024).create_schema()
 
-    sql = [s for s, _ in connection.statements]
+    sql = executed_sql(connection)
     assert sql[0] == "CREATE EXTENSION IF NOT EXISTS vector"
     assert "CREATE TABLE IF NOT EXISTS event_chunks" in sql[1]
     assert "embedding vector(1024) NOT NULL" in sql[1]
@@ -92,14 +102,21 @@ def test_add_inserts_one_row_per_chunk():
 
     make_store(connection).add(chunks, [[1.0, 0.0, 0.0], [0.0, 0.5, 0.0]])
 
-    [(sql, rows)] = connection.statements  # déballage : exactement une requête
+    assert len(connection.statements) == 1  # une seule requête
+    sql, rows = connection.statements[0]
     assert sql.startswith("INSERT INTO event_chunks (id, event_uid, text, metadata, embedding)")
     assert "%s::vector" in sql
-    assert [(r[0], r[1], r[2], r[4]) for r in rows] == [
-        ("a-0", "a", "texte a", "[1.0,0.0,0.0]"),
-        ("b-0", "b", "texte b", "[0.0,0.5,0.0]"),
-    ]
-    assert rows[0][3].obj == {"city": "Évry"}  # Jsonb(...) enveloppe le dict dans .obj
+
+    # Une ligne par chunk : (id, event_uid, text, metadata, embedding)
+    assert len(rows) == 2
+    first_id, first_event_uid, first_text, first_metadata, first_embedding = rows[0]
+    assert first_id == "a-0"
+    assert first_event_uid == "a"
+    assert first_text == "texte a"
+    assert first_metadata.obj == {"city": "Évry"}  # Jsonb(...) enveloppe le dict dans .obj
+    assert first_embedding == "[1.0,0.0,0.0]"
+    assert rows[1][0] == "b-0"
+    assert rows[1][4] == "[0.0,0.5,0.0]"
 
 
 def test_add_nothing_does_not_touch_database():
@@ -126,7 +143,8 @@ def test_search_maps_rows_to_results():
 
     results = make_store(connection).search([1.0, 0.0, 0.0], k=4)
 
-    [(sql, params)] = connection.statements
+    assert len(connection.statements) == 1
+    sql, params = connection.statements[0]
     assert "ORDER BY embedding <=> %(q)s::vector" in sql
     assert params == {"q": "[1.0,0.0,0.0]", "k": 4}
     assert len(results) == 1
@@ -141,13 +159,13 @@ def test_count_and_clear():
     assert store.count() == 5
     store.clear()
 
-    assert [s for s, _ in connection.statements] == ["SELECT count(*) FROM event_chunks", "TRUNCATE event_chunks"]
+    assert executed_sql(connection) == ["SELECT count(*) FROM event_chunks", "TRUNCATE event_chunks"]
 
 
 def test_custom_table_name():
     connection = FakeConnection(rows=[(0,)])
     PostgresVectorStore(lambda: connection, 3, table="test_chunks").count()
-    assert connection.statements[0][0] == "SELECT count(*) FROM test_chunks"
+    assert executed_sql(connection) == ["SELECT count(*) FROM test_chunks"]
 
 
 @pytest.mark.parametrize("bad_name", ["chunks; DROP TABLE x", "Chunks", "1chunks", ""])

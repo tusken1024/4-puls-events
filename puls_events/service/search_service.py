@@ -1,8 +1,5 @@
 """Service de RECHERCHE : question en texte → chunks les plus pertinents.
 
->>> Équivalent Spring : ``@Service SearchService`` (en Spring AI :
->>> ``vectorStore.similaritySearch(query)``).
-
 C'est la partie « Retrieval » du RAG. L'étape suivante (génération de la
 réponse par un LLM) s'appuiera sur ce service.
 """
@@ -25,6 +22,9 @@ class SearchService:
 
     def search(self, question: str, k: int = DEFAULT_TOP_K) -> list[SearchResult]:
         """La question est vectorisée avec le MÊME modèle que les chunks, puis comparée."""
+        # strip() retire les espaces autour : "   " devient "", donc vide.
         if not question.strip():
             raise ValueError("la question est vide")
-        return self._store.search(self._embedder.embed_query(question), k)
+
+        query_vector = self._embedder.embed_query(question)
+        return self._store.search(query_vector, k)
