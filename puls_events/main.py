@@ -59,17 +59,25 @@ def main(argv: list[str] | None = None) -> None:
         case "export":
             _export(settings, Path(args.file) if args.file else settings.events_file_path)
         case "index":
-            report = config.create_indexing_service(settings).index_all()
+            indexing_service = config.create_indexing_service(settings)
+            report = indexing_service.index_all()
             print(f"{report.events} événements indexés en {report.chunks} chunks ({settings.vector_store})")
         case "search":
-            for result in config.create_search_service(settings).search(args.question, k=args.k):
+            search_service = config.create_search_service(settings)
+            search_results = search_service.search(args.question, k=args.k)
+            for result in search_results:
                 meta = result.chunk.metadata
                 print(f"{result.score:.3f}  {meta.get('title')} — {meta.get('city')} — {meta.get('daterange')}")
                 print(f"       {meta.get('url')}")
         case "ask":
             chatbot_service = config.create_chatbot_service(settings)
             chatbot_answer = chatbot_service.ask(args.question, k=args.k)
-            _print_answer(chatbot_answer)
+            print(f"\nPuls Events : {chatbot_answer.answer}")
+            if chatbot_answer.sources:
+                print("\nSources :")
+                for result1 in chatbot_answer.sources:
+                    meta1 = result1.chunk.metadata
+                    print(f"  {result1.score:.3f}  {meta1.get('title')} — {meta1.get('url')}")
         case "evaluate":
             _evaluate(settings, args.dataset, args.output, args.k)
 
@@ -85,15 +93,6 @@ def _export(settings: config.Settings, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(records, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"{len(records)} événements sauvegardés dans {path}")
-
-
-def _print_answer(chatbot_answer: ChatbotAnswer) -> None:
-    print(f"\nPuls Events : {chatbot_answer.answer}")
-    if chatbot_answer.sources:
-        print("\nSources :")
-        for result in chatbot_answer.sources:
-            meta = result.chunk.metadata
-            print(f"  {result.score:.3f}  {meta.get('title')} — {meta.get('url')}")
 
 
 def _evaluate(settings: config.Settings, dataset_path: Path, output_path: Path, k: int) -> None:
