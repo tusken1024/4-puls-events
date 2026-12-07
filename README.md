@@ -129,7 +129,8 @@ puls_events/                                    ≈ com.example.pulsevents
 ├── config.py                                   ≈ @Configuration + @ConfigurationProperties
 ├── model/
 │   ├── agenda_event.py                         AgendaEvent (+ GeoPoint, Timing, CodedLabel, Registration)
-│   └── chunk.py                                Chunk, SearchResult
+│   ├── chunk.py                                Chunk
+│   └── search_result.py                        SearchResult
 ├── extraction/
 │   ├── agenda_event_source.py                  interface AgendaEventSource
 │   ├── api_agenda_event_source.py              impl : appel web OpenDataSoft
@@ -462,6 +463,8 @@ Les tests reprennent l'arborescence du code (comme `src/test/java`) :
 | Couche | Fichier de test | Ce qui est testé |
 |---|---|---|
 | modèle | `model/test_agenda_event.py` | mapping de chaque type de champ, valeurs vides, immutabilité |
+| | `model/test_chunk.py` | champs, `metadata` vide par défaut et NON partagé entre deux chunks, égalité, immutabilité |
+| | `model/test_search_result.py` | champs, égalité, immutabilité |
 | extraction | `extraction/test_api_agenda_event_source_mock.py` | filtre ODSQL, pagination et ses cas limites, lecture paresseuse, erreurs, contre un faux endpoint HTTP (`responses`) qui renvoie les fichiers JSON de `tests/fixtures/openagenda/` |
 | | `extraction/test_api_agenda_event_source_integration.py` | 1 test d'intégration sur la vraie API |
 | | `extraction/test_file_agenda_event_source.py` | les deux formats de fichier, fichier absent |

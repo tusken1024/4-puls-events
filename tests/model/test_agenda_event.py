@@ -1,28 +1,27 @@
 """Tests unitaires du modèle AgendaEvent (sans réseau).
 
->>> Équivalent Spring : une classe de test JUnit 5 sur ton entité / ton mapper.
-
-Comment pytest trouve les tests (pas d'annotation @Test) :
+Comment pytest trouve les tests :
   - fichiers nommés ``test_*.py`` dans le dossier ``tests/`` (configuré dans
     pyproject.toml : ``testpaths``) ;
   - fonctions nommées ``test_*`` → chacune est un test.
 Pas besoin de classe de test : une simple fonction suffit.
 
 Assertions : on utilise le mot-clé ``assert`` de Python. pytest réécrit ces
-assert pour afficher un diff détaillé en cas d'échec (≈ AssertJ sans API).
+assert pour afficher le détail des valeurs comparées en cas d'échec.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
 from puls_events.model import AgendaEvent, CodedLabel, GeoPoint, Registration, Timing
 
 
-# ``**overrides`` récupère tous les arguments nommés supplémentaires dans un dict
-# (≈ varargs, mais nommés). Appel : make_record(age_min=3, status=None).
-# C'est un « Object Mother » / test data builder : un enregistrement valide par
-# défaut, dont on surcharge seulement ce qui intéresse le test.
+# ``**overrides`` récupère tous les arguments nommés passés à la fonction dans
+# un dict. Appel : make_record(age_min=3, status=None)
+#   → overrides vaut {"age_min": 3, "status": None}.
+# La fonction renvoie un enregistrement valide par défaut, dont chaque test
+# remplace seulement les champs qui l'intéressent.
 def make_record(**overrides):
     """Enregistrement brut calqué sur une vraie réponse de l'API."""
     record = {
@@ -83,7 +82,7 @@ def make_record(**overrides):
         "registration": '[{"type": "link", "value": "https://example.org/inscription"}]',
         "links": '[{"link": "https://youtu.be/abc", "data": {"html": "<iframe></iframe>"}}]',
     }
-    record.update(overrides)  # ≈ map.putAll(overrides)
+    record.update(overrides)  # copie les valeurs de overrides dans record
     return record
 
 
@@ -105,25 +104,29 @@ def test_from_record_keeps_html_untouched():
 
 
 def test_from_record_parses_dates():
-    # Les datetime sont comparés avec leur fuseau : +00:00 → timezone.utc
+    # Les datetime sont comparés avec leur fuseau : +00:00 → UTC
     event = AgendaEvent.from_record(make_record())
-    assert event.lastdate_end == datetime(2025, 12, 2, 10, 30, tzinfo=timezone.utc)
-    assert event.updatedat == datetime(2025, 10, 26, 18, 3, 22, tzinfo=timezone.utc)
+    assert event.lastdate_end == datetime(2025, 12, 2, 10, 30, tzinfo=UTC)
+    assert event.updatedat == datetime(2025, 10, 26, 18, 3, 22, tzinfo=UTC)
 
 
 def test_from_record_parses_json_string_fields():
     event = AgendaEvent.from_record(make_record())
 
-    # Les timings sont en heure de Paris (+01:00 en hiver) ≈ ZoneOffset.ofHours(1)
+    # Les timings sont en heure de Paris (+01:00 en hiver)
     paris = timezone(timedelta(hours=1))
-    assert event.timings == (
-        Timing(begin=datetime(2025, 12, 2, 9, 30, tzinfo=paris), end=datetime(2025, 12, 2, 11, 30, tzinfo=paris)),
+    expected_timing = Timing(
+        begin=datetime(2025, 12, 2, 9, 30, tzinfo=paris),
+        end=datetime(2025, 12, 2, 11, 30, tzinfo=paris),
     )
+    assert event.timings == (expected_timing,)  # tuple d'un seul élément : la virgule est obligatoire
+
     # "Programm\u00e9" (échappement unicode JSON) est bien décodé en "Programmé".
-    # Les dataclasses comparent champ par champ (equals généré).
+    # Les dataclasses comparent champ par champ avec ==.
     assert event.status == CodedLabel(id=1, labels={"fr": "Programmé", "en": "Scheduled"})
     assert event.status.fr == "Programmé"
-    assert event.attendancemode is not None and event.attendancemode.fr == "Sur place"
+    assert event.attendancemode is not None
+    assert event.attendancemode.fr == "Sur place"
     assert event.registration == (Registration(type="link", value="https://example.org/inscription"),)
     assert event.links == ("https://youtu.be/abc",)
 
@@ -147,8 +150,7 @@ def test_from_record_parses_coordinates():
     assert event.location_coordinates == GeoPoint(lat=48.429077, lon=2.148494)
 
 
-# ``@pytest.mark.parametrize`` ≈ ``@ParameterizedTest @ValueSource`` de JUnit 5 :
-# le test est exécuté une fois par valeur (ici None puis ""), et le paramètre
+# ``@pytest.mark.parametrize`` : le test est exécuté une fois par valeur (ici None puis ""), et le paramètre
 # ``empty`` de la fonction reçoit la valeur. Le rapport affiche
 # ``[None]`` et ``[]`` comme deux tests distincts.
 @pytest.mark.parametrize("empty", [None, ""])
@@ -189,8 +191,8 @@ def test_from_record_tolerates_missing_keys():
 
 def test_agenda_event_is_frozen():
     event = AgendaEvent.from_record(make_record())
-    # ``with pytest.raises(X):`` ≈ ``assertThrows(X.class, () -> ...)`` :
-    # le test échoue si le bloc indenté ne lève PAS l'exception attendue.
+    # ``with pytest.raises(X):`` : le test échoue si le bloc indenté ne lève
+    # PAS l'exception attendue.
     # frozen=True lève FrozenInstanceError (sous-classe d'AttributeError).
     with pytest.raises(AttributeError):
         # « type: ignore » dit à l'analyseur de types d'ignorer l'erreur
