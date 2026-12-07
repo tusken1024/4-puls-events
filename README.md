@@ -462,8 +462,8 @@ Les tests reprennent l'arborescence du code (comme `src/test/java`) :
 | Couche | Fichier de test | Ce qui est testé |
 |---|---|---|
 | modèle | `model/test_agenda_event.py` | mapping de chaque type de champ, valeurs vides, immutabilité |
-| extraction | `extraction/test_api_agenda_event_source.py` | filtre ODSQL, pagination avec `FakeSession`, erreurs ; + 1 test d'intégration sur la vraie API |
-| | `extraction/test_api_agenda_event_source_mock.py` | faux endpoint HTTP (`responses`) qui renvoie les fichiers JSON de `tests/fixtures/openagenda/` |
+| extraction | `extraction/test_api_agenda_event_source_mock.py` | filtre ODSQL, pagination et ses cas limites, lecture paresseuse, erreurs, contre un faux endpoint HTTP (`responses`) qui renvoie les fichiers JSON de `tests/fixtures/openagenda/` |
+| | `extraction/test_api_agenda_event_source_integration.py` | 1 test d'intégration sur la vraie API |
 | | `extraction/test_file_agenda_event_source.py` | les deux formats de fichier, fichier absent |
 | découpage | `chunking/test_html_cleaner.py` | 11 cas HTML → texte |
 | | `chunking/test_recursive_text_chunker.py` | en-tête, statut annulé, métadonnées, découpage long, pas de doublon |
@@ -489,7 +489,8 @@ interchangeables. La variante PostgreSQL utilise une table dédiée
 
 `test_api_agenda_event_source_mock.py` : le client utilise une vraie
 `requests.Session`, et `responses` intercepte la requête juste avant le réseau
-pour renvoyer `page_1.json` puis `page_2.json`. Une réponse n'est servie que
+pour renvoyer `page_1.json` puis `page_2.json` (ou une page fabriquée par
+`make_page` pour les cas limites). Une réponse n'est servie que
 si la query string est exactement celle attendue (≈ `andExpect(queryParam(...))`).
 Ces fichiers viennent d'un vrai appel, simplifiés et anonymisés : voir
 [tests/fixtures/openagenda/README.md](tests/fixtures/openagenda/README.md).

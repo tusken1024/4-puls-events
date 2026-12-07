@@ -1,25 +1,28 @@
-"""Tests du client Open Agenda contre un FAUX endpoint HTTP.
+"""Tests UNITAIRES de ``ApiAgendaEventSource`` contre un FAUX endpoint HTTP.
 
 >>> Équivalent Spring : ``MockRestServiceServer`` (ou WireMock) + des réponses
 >>> JSON chargées depuis ``src/test/resources``.
 
-Différence avec ``test_api_agenda_event_source.py`` :
-  - là-bas, ``FakeSession`` REMPLACE ``requests.Session`` : le code HTTP réel
-    (encodage de l'URL, statut, décodage JSON) n'est jamais exécuté ;
-  - ici, le client utilise une VRAIE ``requests.Session``. C'est la librairie
-    ``responses`` qui intercepte la requête au dernier moment, juste avant
-    qu'elle parte sur le réseau, et renvoie le contenu d'un fichier JSON.
-    Tout le chemin HTTP du client est donc testé, sans réseau.
+Le client utilise une VRAIE ``requests.Session``. C'est la librairie
+``responses`` qui intercepte la requête au dernier moment, juste avant qu'elle
+parte sur le réseau, et renvoie la réponse préparée par le test. Tout le chemin
+HTTP du client (encodage de l'URL, statut, décodage JSON) est donc testé, sans
+réseau.
 
-Les réponses viennent de ``tests/fixtures/openagenda/page_1.json`` et
-``page_2.json`` : extraits d'un vrai appel, simplifiés et anonymisés (voir le
-README de ce dossier). Ils simulent 3 événements répartis sur 2 pages de 2.
+Deux sortes de réponses :
+  - ``tests/fixtures/openagenda/page_1.json`` et ``page_2.json`` : extraits d'un
+    vrai appel, simplifiés et anonymisés (voir le README de ce dossier). Ils
+    simulent 3 événements répartis sur 2 pages de 2 ;
+  - des pages fabriquées par ``make_page`` pour les cas limites de la
+    pagination (page vide, total incohérent, total à la limite…).
 
-Ces tests sont des tests UNITAIRES : ils tournent avec ``uv run pytest``.
+Ces tests tournent avec ``uv run pytest``. Le test sur la vraie API est dans
+``test_api_agenda_event_source_integration.py``.
 """
 
 from collections.abc import Iterator
 from datetime import date, datetime, timedelta, timezone
+from inspect import isabstract
 
 import pytest
 import requests
@@ -29,13 +32,21 @@ import requests
 import responses
 from responses import matchers
 
-from puls_events.extraction.api_agenda_event_source import BASE_URL, ORDER_BY, ApiAgendaEventSource, OpenAgendaError
+from puls_events.extraction import AgendaEventSource
+from puls_events.extraction.api_agenda_event_source import (
+    BASE_URL,
+    MAX_RESULTS,
+    ORDER_BY,
+    ApiAgendaEventSource,
+    OpenAgendaError,
+    build_where,
+)
 from puls_events.model import CodedLabel, GeoPoint, Registration, Timing
 
 # --- Données attendues -------------------------------------------------------
 
 TODAY = date(2026, 12, 2)  # date du jour figée (≈ Clock.fixed)
-PAGE_SIZE = 2  # petite taille de page pour forcer la pagination avec 3 événements
+PAGE_SIZE = 2  # petite taille de page pour forcer la pagination avec peu d'événements
 
 # Le filtre écrit en toutes lettres (et non recalculé avec build_where) : le
 # test vérifie ainsi la chaîne ODSQL exacte envoyée à l'API.
@@ -47,7 +58,7 @@ EXPECTED_WHERE = (
 
 
 # =============================================================================
-# Fixtures
+# Fixtures et fonctions utilitaires
 # =============================================================================
 
 
@@ -62,7 +73,8 @@ def mocked_api() -> Iterator[responses.RequestsMock]:
 
     ``assert_all_requests_are_fired=True`` ≈ ``server.verify()`` : à la fin du
     test, ça échoue si une réponse enregistrée n'a jamais été demandée.
-    Une requête NON prévue lève immédiatement ``requests.ConnectionError``.
+    Une requête NON prévue lève immédiatement ``requests.ConnectionError`` :
+    un appel HTTP en trop fait donc échouer le test.
     """
     with responses.RequestsMock(assert_all_requests_are_fired=True) as api:
         yield api
@@ -83,6 +95,7 @@ def register_page(api: responses.RequestsMock, payload: dict, offset: int) -> No
     ``query_param_matcher`` exige que la query string contienne EXACTEMENT ces
     paramètres. Si le client envoyait un mauvais filtre, un mauvais tri ou un
     mauvais offset, aucune réponse ne correspondrait et le test échouerait.
+    Chaque test qui appelle cette fonction vérifie donc aussi le filtre et le tri.
     Les valeurs sont des chaînes car une query string ne contient que du texte.
     """
     api.get(
@@ -101,8 +114,54 @@ def register_page(api: responses.RequestsMock, payload: dict, offset: int) -> No
     )
 
 
+def make_page(total_count: int, uids: list[str]) -> dict:
+    """Fabrique une page de réponse minimale, comme celles de l'API.
+
+    ``make_page(5, ["0", "1"])`` → ``{"total_count": 5, "results": [{"uid": "0", …}, {"uid": "1", …}]}``
+    """
+    results = []
+    for uid in uids:
+        results.append({"uid": uid, "title_fr": f"Événement {uid}"})
+    return {"total_count": total_count, "results": results}
+
+
 # =============================================================================
-# Tests
+# build_where : construction du filtre ODSQL (fonction pure, sans HTTP)
+# =============================================================================
+
+
+def test_build_where_uses_department_and_date_window():
+    where = build_where("Essonne", today=date(2026, 12, 2))
+    assert where == EXPECTED_WHERE
+
+
+def test_build_where_handles_leap_year_lookback():
+    # 365 jours avant le 1er mars 2024 (année bissextile) = 2 mars 2023
+    # ``in`` sur des chaînes ≈ String.contains
+    assert "date'2023-03-02'" in build_where("Essonne", today=date(2024, 3, 1))
+
+
+def test_build_where_escapes_double_quotes():
+    # Un guillemet dans la valeur ne doit pas casser la requête ODSQL.
+    where = build_where('Côte "d\'Or"', today=date(2026, 12, 2))
+    assert where.startswith('location_department="Côte \\"d\'Or\\""')
+
+
+# =============================================================================
+# Respect de l'interface
+# =============================================================================
+
+
+def test_client_implements_interface():
+    assert isabstract(AgendaEventSource)  # la « interface » est bien abstraite
+    assert issubclass(ApiAgendaEventSource, AgendaEventSource)  # ≈ implements
+    # Instancier une ABC est impossible ≈ « cannot instantiate interface »
+    with pytest.raises(TypeError):
+        AgendaEventSource()  # type: ignore[abstract]
+
+
+# =============================================================================
+# Lecture des fichiers réels (fixtures)
 # =============================================================================
 
 
@@ -114,7 +173,10 @@ def test_fetch_events_reads_all_pages_from_endpoint(mocked_api, client, load_jso
     events = list(client.fetch_events())
 
     # Les 3 événements des 2 fichiers, dans l'ordre des pages.
-    assert [e.uid for e in events] == ["79620918", "62161834", "95422411"]
+    assert len(events) == 3
+    assert events[0].uid == "79620918"
+    assert events[1].uid == "62161834"
+    assert events[2].uid == "95422411"
     # Exactement 2 appels HTTP : pas de 3e requête une fois total_count atteint.
     assert len(mocked_api.calls) == 2
 
@@ -123,9 +185,13 @@ def test_fetch_events_maps_fixture_json_to_model(mocked_api, client, load_json_f
     register_page(mocked_api, load_json_fixture("openagenda/page_1.json"), offset=0)
     register_page(mocked_api, load_json_fixture("openagenda/page_2.json"), offset=2)
 
-    # Compréhension de dict : {clé: valeur for ...} ≈ Collectors.toMap(uid, e -> e)
-    events = {e.uid: e for e in client.fetch_events()}
-    fouilles, rando, atelier = events["79620918"], events["62161834"], events["95422411"]
+    # Range les événements par uid (≈ Collectors.toMap(uid, e -> e)).
+    events = {}
+    for event in client.fetch_events():
+        events[event.uid] = event
+    fouilles = events["79620918"]
+    rando = events["62161834"]
+    atelier = events["95422411"]
 
     # --- Fouilles de Montlhéry : le cas réel du label en chaîne simple ---
     assert fouilles.title_fr == "Les fouilles archéologiques au château de Montlhéry (91)"
@@ -133,7 +199,7 @@ def test_fetch_events_maps_fixture_json_to_model(mocked_api, client, load_json_f
     assert fouilles.keywords_fr == ()  # null dans le JSON → tuple vide
     assert fouilles.registration == (Registration(type="email", value="contact@example.org"),)
     assert fouilles.location_coordinates == GeoPoint(lat=48.633826, lon=2.271087)
-    # Le HTML n'est pas nettoyé par le client (rôle du futur Cleaner).
+    # Le HTML n'est pas nettoyé par le client (rôle de la couche chunking).
     assert fouilles.longdescription_fr == "<p>Une archéologue vous fait découvrir les fouilles du château.</p>"
 
     # --- Rando : statut annulé (personnalisé dans la fixture) + liens ---
@@ -150,13 +216,97 @@ def test_fetch_events_maps_fixture_json_to_model(mocked_api, client, load_json_f
     )
     assert atelier.accessibility == ("hi", "mi")
     assert atelier.accessibility_label_fr == ("handicap auditif", "handicap moteur")
-    assert (atelier.age_min, atelier.age_max) == (18, 99)  # comparaison de tuples
+    assert atelier.age_min == 18
+    assert atelier.age_max == 99
     assert atelier.lastdate_end == datetime(2026, 8, 22, 15, 0, tzinfo=timezone.utc)
+
+
+# =============================================================================
+# Pagination : cas limites
+# =============================================================================
+
+
+def test_fetch_events_stops_exactly_on_full_last_page(mocked_api, client):
+    # 4 événements, pages de 2 : la 2e page est pleine ET la dernière.
+    register_page(mocked_api, make_page(4, ["0", "1"]), offset=0)
+    register_page(mocked_api, make_page(4, ["2", "3"]), offset=2)
+
+    events = list(client.fetch_events())
+
+    assert len(events) == 4
+    # Pas de 3e requête (qui reviendrait vide) : une requête en trop ferait
+    # d'ailleurs échouer le test (requête non prévue → ConnectionError).
+    assert len(mocked_api.calls) == 2
+
+
+def test_fetch_events_with_no_result(mocked_api, client):
+    register_page(mocked_api, make_page(0, []), offset=0)
+
+    events = list(client.fetch_events())
+
+    assert events == []
+    assert len(mocked_api.calls) == 1
+
+
+def test_fetch_events_stops_if_api_returns_short_page(mocked_api, client):
+    # L'API annonce 300 résultats mais n'en renvoie que 2 : on ne boucle pas
+    # indéfiniment, la page vide arrête la lecture.
+    register_page(mocked_api, make_page(300, ["0", "1"]), offset=0)
+    register_page(mocked_api, make_page(300, []), offset=2)
+
+    events = list(client.fetch_events())
+
+    assert len(events) == 2
+    assert len(mocked_api.calls) == 2
+
+
+def test_fetch_events_accepts_total_at_limit(mocked_api, client):
+    # Exactement 10 000 résultats : c'est la limite, encore acceptée.
+    register_page(mocked_api, make_page(MAX_RESULTS, ["0", "1"]), offset=0)
+    register_page(mocked_api, make_page(MAX_RESULTS, []), offset=2)
+
+    events = list(client.fetch_events())
+
+    assert len(events) == 2
+
+
+def test_fetch_events_sends_timeout(mocked_api):
+    client = ApiAgendaEventSource("Essonne", page_size=PAGE_SIZE, today=lambda: TODAY, timeout=5)
+    register_page(mocked_api, make_page(1, ["0"]), offset=0)
+
+    list(client.fetch_events())
+
+    # ``req_kwargs`` : options passées par requests à l'envoi de la requête.
+    assert mocked_api.calls[0].request.req_kwargs["timeout"] == 5
+
+
+def test_fetch_events_is_lazy(mocked_api, client, load_json_fixture):
+    # Démontre le comportement « générateur » : aucun appel HTTP tant qu'on
+    # ne consomme pas, puis une page de plus seulement quand on en a besoin.
+    register_page(mocked_api, load_json_fixture("openagenda/page_1.json"), offset=0)
+    register_page(mocked_api, load_json_fixture("openagenda/page_2.json"), offset=2)
+
+    iterator = client.fetch_events()
+    assert len(mocked_api.calls) == 0  # l'appel seul n'a rien téléchargé
+
+    next(iterator)  # ≈ iterator.next() : demande le 1er événement
+    assert len(mocked_api.calls) == 1  # 1re page téléchargée (2 événements)
+
+    next(iterator)  # 2e événement : il est déjà dans la 1re page
+    assert len(mocked_api.calls) == 1
+
+    next(iterator)  # 3e événement : il faut la page suivante
+    assert len(mocked_api.calls) == 2
+
+
+# =============================================================================
+# Erreurs
+# =============================================================================
 
 
 def test_fetch_events_raises_on_http_error(mocked_api, client):
     # Le faux endpoint répond 503 : c'est le vrai ``raise_for_status()`` de
-    # requests qui lève l'erreur (chemin non couvert par FakeSession).
+    # requests qui lève l'erreur.
     mocked_api.get(BASE_URL, status=503)
 
     # ≈ assertThrows(HttpServerErrorException.class, ...)
@@ -171,5 +321,6 @@ def test_fetch_events_rejects_total_above_limit(mocked_api, client, load_json_fi
     payload["total_count"] = 10_001
     register_page(mocked_api, payload, offset=0)
 
+    # ``match=`` vérifie aussi le message de l'exception (regex)
     with pytest.raises(OpenAgendaError, match="10001"):
         list(client.fetch_events())

@@ -16,8 +16,6 @@ Erreurs : statut HTTP 4xx/5xx → ``requests.HTTPError`` ; plus de 10 000
 résultats (limite de pagination de l'API) → ``OpenAgendaError``, levée plutôt
 que de tronquer silencieusement ; timeout réseau de 30 s par requête.
 
-Hors périmètre : nettoyage du texte (HTML) et découpage, faits par la couche
-``chunking``.
 """
 
 from __future__ import annotations
@@ -81,12 +79,6 @@ def build_where(
 class ApiAgendaEventSource(AgendaEventSource):
     """Récupère les événements d'un département via l'API Explore v2.1 d'OpenDataSoft."""
 
-    # ``__init__`` est le constructeur. Les méthodes entourées de ``__`` (dunder
-    # = double underscore) sont des méthodes spéciales appelées par Python.
-    #
-    # Le ``*`` seul dans la signature : tous les paramètres APRÈS lui doivent
-    # être passés par nom (``ApiAgendaEventSource(session=s)``, jamais en position).
-    # Ça évite les erreurs d'ordre quand il y a beaucoup d'options.
     def __init__(
         self,
         department: str = "Essonne",
@@ -97,10 +89,12 @@ class ApiAgendaEventSource(AgendaEventSource):
         timeout: float = DEFAULT_TIMEOUT,
         today: Callable[[], date] = date.today,
     ) -> None:
-        # ``session or requests.Session()`` : si session est None, on en crée une.
-        # Une Session réutilise les connexions TCP (keep-alive), comme un pool.
+        # Si aucune session n'est fournie (cas normal hors tests), on en crée une.
+        if session is None:
+            session = requests.Session()
+
         self._department = department
-        self._session = session or requests.Session()
+        self._session = session
         self._base_url = base_url
         self._page_size = page_size
         self._timeout = timeout
@@ -109,8 +103,23 @@ class ApiAgendaEventSource(AgendaEventSource):
     def fetch_events(self) -> Iterator[AgendaEvent]:
         """Implémente l'interface : enregistrements bruts → ``AgendaEvent``.
 
-        Expression génératrice : ``(f(x) for x in xs)`` ≈ ``xs.map(f)`` sur un
-        Stream, évaluée paresseusement.
+        Les PARENTHÈSES ``( ... for ... in ... )`` forment une *expression
+        génératrice* (≈ ``xs.stream().map(f)`` sans opération terminale) :
+          - au moment du ``return``, rien n'est calculé : aucun appel HTTP,
+            aucun ``AgendaEvent`` créé. On renvoie un itérateur « prêt » ;
+          - chaque ``AgendaEvent`` est créé seulement quand l'appelant demande
+            l'élément suivant (boucle ``for``, ``next()``, ``list()``).
+        Avec des CROCHETS ``[ ... for ... in ... ]``, ce serait une liste :
+        toutes les pages seraient téléchargées et converties tout de suite.
+
+        Lecture de la ligne : « pour chaque ``record`` de ``fetch_records()``,
+        donne ``AgendaEvent.from_record(record)`` ». Elle équivaut à ::
+
+            for record in self.fetch_records():
+                yield AgendaEvent.from_record(record)
+
+        Un itérateur ne se parcourt qu'UNE fois : pour relire les événements,
+        il faut rappeler ``fetch_events()``.
         """
         return (AgendaEvent.from_record(record) for record in self.fetch_records())
 
@@ -150,10 +159,17 @@ class ApiAgendaEventSource(AgendaEventSource):
                     f"de pagination de {MAX_RESULTS} : restreindre le filtre."
                 )
 
-            results = payload.get("results") or []
-            # ``yield from`` produit chaque élément de la liste, un par un
-            # (≈ for (r : results) yield r).
-            yield from results
+            # ``.get("results")`` renvoie None si la clé est absente (au lieu
+            # d'une erreur) : on remplace alors par une liste vide.
+            results = payload.get("results")
+            if results is None:
+                results = []
+
+            for record in results:  # noqa: UP028
+                # ``yield`` : renvoie cet enregistrement à l'appelant et met la
+                # méthode en pause. La page suivante ne sera demandée qu'une fois
+                # tous les enregistrements de cette page consommés.
+                yield record
 
             offset += len(results)
             # Conditions d'arrêt :
@@ -172,10 +188,8 @@ class ApiAgendaEventSource(AgendaEventSource):
             "limit": self._page_size,
             "offset": offset,
         }
-        # ≈ restTemplate.getForEntity(url, Map.class, params)
         response = self._session.get(self._base_url, params=params, timeout=self._timeout)
-        # Lève requests.HTTPError si statut 4xx/5xx. Sans cet appel, requests
-        # NE lève PAS d'exception sur une erreur HTTP (contrairement à
-        # RestTemplate qui lève HttpClientErrorException par défaut).
+        # Lève requests.HTTPError si statut 4xx/5xx.
+        # Sans cet appel, requests NE lève PAS d'exception sur une erreur HTTP
         response.raise_for_status()
-        return response.json()  # corps JSON → dict Python
+        return response.json()
