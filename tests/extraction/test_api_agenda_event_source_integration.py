@@ -6,7 +6,7 @@ pyproject.toml. Lancement explicite : ``uv run pytest -m integration -v``.
 Les tests unitaires (sans réseau) sont dans ``test_api_agenda_event_source_mock.py``.
 """
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -24,8 +24,8 @@ def test_real_api_returns_essonne_events_in_window():
 
     # Bornes de la fenêtre en datetime UTC, pour comparer aux lastdate_end.
     since = today - timedelta(days=365)
-    lower = datetime(since.year, since.month, since.day, tzinfo=timezone.utc)
-    upper = datetime(2028, 1, 1, tzinfo=timezone.utc)
+    lower = datetime(since.year, since.month, since.day, tzinfo=UTC)
+    upper = datetime(2028, 1, 1, tzinfo=UTC)
 
     seen_uids = set()  # ensemble vide : chaque valeur n'y apparaît qu'une fois
     previous_end = None

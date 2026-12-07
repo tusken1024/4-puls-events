@@ -18,7 +18,7 @@ Ces tests tournent avec ``uv run pytest``. Le test sur la vraie API est dans
 """
 
 from collections.abc import Iterator
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from inspect import isabstract
 
 import pytest
@@ -210,7 +210,7 @@ def test_fetch_events_maps_fixture_json_to_model(mocked_api, client, load_json_f
     assert atelier.accessibility_label_fr == ("handicap auditif", "handicap moteur")
     assert atelier.age_min == 18
     assert atelier.age_max == 99
-    assert atelier.lastdate_end == datetime(2026, 8, 22, 15, 0, tzinfo=timezone.utc)
+    assert atelier.lastdate_end == datetime(2026, 8, 22, 15, 0, tzinfo=UTC)
 
 
 # =============================================================================

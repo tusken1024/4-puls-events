@@ -19,7 +19,12 @@ def test_index_command(monkeypatch, capsys):
         def index_all(self):
             return IndexingReport(events=3, chunks=4)
 
-    monkeypatch.setattr(config, "create_indexing_service", lambda settings: FakeIndexingService())
+    def fake_create_indexing_service(settings):
+        return FakeIndexingService()
+
+    # monkeypatch.setattr : remplace, le temps du test, config.create_indexing_service
+    # par notre fausse fabrique.
+    monkeypatch.setattr(config, "create_indexing_service", fake_create_indexing_service)
     monkeypatch.setenv("VECTOR_STORE", "faiss")
 
     main.main(["index"])
@@ -36,10 +41,14 @@ def test_search_command(monkeypatch, capsys):
 
     class FakeSearchService:
         def search(self, question, k):
-            assert (question, k) == ("jazz", 2)
+            assert question == "jazz"
+            assert k == 2
             return [result]
 
-    monkeypatch.setattr(config, "create_search_service", lambda settings: FakeSearchService())
+    def fake_create_search_service(settings):
+        return FakeSearchService()
+
+    monkeypatch.setattr(config, "create_search_service", fake_create_search_service)
 
     main.main(["search", "jazz", "-k", "2"])
 
@@ -51,13 +60,15 @@ def test_export_command_writes_raw_records(monkeypatch, tmp_path, capsys):
         def fetch_records(self):
             return iter([{"uid": "1"}, {"uid": "2"}])
 
-    # Comme pour les autres commandes : on remplace la fabrique, aucun appel réseau
+    # Comme pour les autres commandes : on remplace la fabrique, aucun appel réseau.
+    # La fausse fabrique note aussi le département reçu, pour le vérifier à la fin.
     departments = []
-    monkeypatch.setattr(
-        config,
-        "create_api_agenda_event_source",
-        lambda settings: departments.append(settings.department) or FakeApiAgendaEventSource(),
-    )
+
+    def fake_create_api_agenda_event_source(settings):
+        departments.append(settings.department)
+        return FakeApiAgendaEventSource()
+
+    monkeypatch.setattr(config, "create_api_agenda_event_source", fake_create_api_agenda_event_source)
     monkeypatch.setenv("DEPARTMENT", "Paris")
     output = tmp_path / "out" / "events.json"
 

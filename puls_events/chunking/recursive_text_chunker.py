@@ -41,7 +41,10 @@ class RecursiveTextChunker(Chunker):
         chunk_size: int = DEFAULT_CHUNK_SIZE,
         chunk_overlap: int = DEFAULT_CHUNK_OVERLAP,
     ) -> None:
-        self._cleaner = cleaner or HtmlCleaner()
+        # Si aucun nettoyeur n'est fourni, on utilise celui par défaut.
+        if cleaner is None:
+            cleaner = HtmlCleaner()
+        self._cleaner = cleaner
         self._splitter = RecursiveCharacterTextSplitter(chunk_size=chunk_size, chunk_overlap=chunk_overlap)
 
     def chunk(self, event: AgendaEvent) -> list[Chunk]:

@@ -36,8 +36,12 @@ def test_vector_store_faiss(tmp_path):
 
 def test_vector_store_postgres_creates_schema(monkeypatch):
     created = []
+
+    def fake_create_schema(self):
+        created.append(self)  # note l'appel au lieu de créer la table
+
     # On remplace create_schema pour ne pas avoir besoin d'une vraie base.
-    monkeypatch.setattr(PostgresVectorStore, "create_schema", lambda self: created.append(self))
+    monkeypatch.setattr(PostgresVectorStore, "create_schema", fake_create_schema)
 
     store = config.create_vector_store(Settings(vector_store="postgres"), dimension=8)
 
@@ -45,11 +49,18 @@ def test_vector_store_postgres_creates_schema(monkeypatch):
     assert created == [store]
 
 
+def create_vector_store_of_dimension_8(settings):
+    """create_vector_store attend aussi une dimension : on la fixe à 8."""
+    return config.create_vector_store(settings, 8)
+
+
+# Chaque tuple donne les 3 paramètres d'une exécution du test : la fabrique
+# à appeler, les paramètres invalides et le message d'erreur attendu.
 @pytest.mark.parametrize(
     ("factory", "settings", "message"),
     [
         (config.create_event_source, Settings(events_source="ftp"), "EVENTS_SOURCE inconnu"),
-        (lambda s: config.create_vector_store(s, 8), Settings(vector_store="mongo"), "VECTOR_STORE inconnu"),
+        (create_vector_store_of_dimension_8, Settings(vector_store="mongo"), "VECTOR_STORE inconnu"),
         (config.create_embedder, Settings(embedder="mistral", mistral_api_key=""), "MISTRAL_API_KEY manquante"),
         (config.create_embedder, Settings(embedder="openai"), "EMBEDDER inconnu"),
     ],
@@ -128,4 +139,7 @@ def test_settings_from_env(monkeypatch):
 
 def test_default_settings():
     settings = Settings()
-    assert (settings.events_source, settings.embedder, settings.vector_store) == ("file", "ollama", "faiss")
+
+    assert settings.events_source == "file"
+    assert settings.embedder == "ollama"
+    assert settings.vector_store == "faiss"
