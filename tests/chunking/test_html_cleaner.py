@@ -5,8 +5,6 @@ import pytest
 from puls_events.chunking import HtmlCleaner
 
 
-# ``@pytest.mark.parametrize`` avec plusieurs colonnes ≈ ``@ParameterizedTest``
-# + ``@CsvSource`` : chaque tuple (entrée, attendu) est un cas de test.
 @pytest.mark.parametrize(
     ("html", "expected"),
     [

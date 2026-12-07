@@ -1,8 +1,4 @@
 """Tests de la configuration : le bon paramètre → la bonne implémentation.
-
->>> Équivalent Spring : un test qui vérifie qu'avec ``vector-store=postgres``
->>> le contexte contient bien un ``PostgresVectorStore`` (``@SpringBootTest``
->>> avec ``@TestPropertySource``), mais ici sans démarrer quoi que ce soit.
 """
 
 from pathlib import Path
@@ -18,13 +14,14 @@ from puls_events.storage import FaissVectorStore, PostgresVectorStore
 
 
 def test_event_source_api():
-    assert isinstance(config.create_event_source(Settings(events_source="api")), ApiAgendaEventSource)
+    source = config.create_event_source(Settings(events_source="api"))
+    assert isinstance(source, ApiAgendaEventSource)
 
 
 def test_api_agenda_event_source_uses_department():
-    client = config.create_api_agenda_event_source(Settings(department="Paris"))
-    assert isinstance(client, ApiAgendaEventSource)
-    assert client._department == "Paris"
+    source = config.create_api_agenda_event_source(Settings(department="Paris"))
+    assert isinstance(source, ApiAgendaEventSource)
+    assert source._department == "Paris"
 
 
 def test_event_source_file():
@@ -37,8 +34,6 @@ def test_vector_store_faiss(tmp_path):
     assert isinstance(store, FaissVectorStore)
 
 
-# ``monkeypatch`` : fixture pytest qui remplace temporairement un attribut et
-# le restaure après le test (≈ Mockito.mockStatic sur une méthode statique).
 def test_vector_store_postgres_creates_schema(monkeypatch):
     created = []
     # On remplace create_schema pour ne pas avoir besoin d'une vraie base.
@@ -60,7 +55,6 @@ def test_vector_store_postgres_creates_schema(monkeypatch):
     ],
 )
 def test_invalid_settings_fail_fast(factory, settings, message):
-    # ≈ une application Spring qui refuse de démarrer avec une mauvaise config
     with pytest.raises(ValueError, match=message):
         factory(settings)
 
@@ -94,7 +88,6 @@ def test_embedder_sentence_transformers_needs_no_key_and_loads_nothing():
 
 
 def test_vector_store_gets_dimension_of_chosen_embedder(tmp_path):
-    # La dimension de la base vient de l'embedder choisi : 768 pour ce modèle
     settings = Settings(embedder="ollama", ollama_dimension=768, faiss_directory=tmp_path)
     service = config.create_search_service(settings)
     assert service._store._dimension == 768
@@ -112,8 +105,6 @@ def test_services_are_assembled(tmp_path):
 
 
 def test_settings_from_env(monkeypatch):
-    # setenv : variable d'environnement le temps du test (load_dotenv ne
-    # l'écrase pas, car elle est déjà définie).
     monkeypatch.setenv("EVENTS_SOURCE", "file")
     monkeypatch.setenv("EVENTS_FILE_PATH", "/tmp/events.json")
     monkeypatch.setenv("VECTOR_STORE", "postgres")

@@ -1,10 +1,5 @@
 """Implémentation de ``Chunker`` avec le découpeur récursif de LangChain.
 
->>> Équivalent Spring AI : ``TokenTextSplitter`` derrière ton interface.
->>>
->>>     @Component
->>>     public class RecursiveTextChunker implements Chunker { ... }
-
 Fonctionnement en 3 temps pour chaque événement :
   1. un EN-TÊTE avec les infos clés (titre, dates, lieu, statut, public…) ;
   2. un CORPS : description courte + description longue nettoyée du HTML ;
@@ -24,6 +19,7 @@ perdre le contexte d'une phrase coupée.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -41,67 +37,80 @@ class RecursiveTextChunker(Chunker):
 
     def __init__(
         self,
-        cleaner: HtmlCleaner | None = None,  # ≈ dépendance injectée par constructeur
+        cleaner: HtmlCleaner | None = None,
         chunk_size: int = DEFAULT_CHUNK_SIZE,
         chunk_overlap: int = DEFAULT_CHUNK_OVERLAP,
     ) -> None:
         self._cleaner = cleaner or HtmlCleaner()
-        # Objet LangChain caché à l'intérieur de l'implémentation : le reste
-        # de l'application ne voit que l'interface Chunker et la classe Chunk.
         self._splitter = RecursiveCharacterTextSplitter(chunk_size=chunk_size, chunk_overlap=chunk_overlap)
 
     def chunk(self, event: AgendaEvent) -> list[Chunk]:
         header = self._build_header(event)
         body = self._build_body(event)
-
-        # split_text renvoie une liste de chaînes ; [] si le corps est vide.
-        # ``or [""]`` : un événement sans description donne quand même 1 chunk
-        # (l'en-tête seul).
-        pieces = self._splitter.split_text(body) or [""]
         metadata = self._build_metadata(event)
 
-        # ``enumerate(pieces)`` donne des couples (index, élément)
-        # ≈ IntStream.range(0, pieces.size()).mapToObj(i -> ...)
-        # ``{**metadata, "chunk_index": i}`` = copie du dict + une clé de plus
-        # (≈ new HashMap<>(metadata) puis put("chunk_index", i)).
-        return [
-            Chunk(
-                id=f"{event.uid}-{i}",
-                event_uid=event.uid,
-                text=f"{header}\n\n{piece}".strip(),
-                metadata={**metadata, "chunk_index": i},
-            )
-            for i, piece in enumerate(pieces)
-        ]
+        # split_text renvoie une liste de morceaux de texte, vide si le corps est vide.
+        pieces = self._splitter.split_text(body)
+        if not pieces:
+            # Un événement sans description donne quand même 1 chunk (l'en-tête seul).
+            pieces = [""]
 
-    # --- Méthodes privées ----------------------------------------------------
+        chunks = []
+        for index, piece in enumerate(pieces):
+            # Copie des métadonnées communes, plus le numéro de ce chunk.
+            chunk_metadata = dict(metadata)
+            chunk_metadata["chunk_index"] = index
+
+            chunks.append(
+                Chunk(
+                    id=f"{event.uid}-{index}",
+                    event_uid=event.uid,
+                    text=f"{header}\n\n{piece}".strip(),
+                    metadata=chunk_metadata,
+                )
+            )
+        return chunks
 
     def _build_header(self, event: AgendaEvent) -> str:
         """Lignes « Clé : valeur », en ignorant les valeurs absentes."""
-        address = event.location_address or ""
-        city = " ".join(p for p in (event.location_postalcode, event.location_city) if p)
-        # L'adresse contient souvent déjà « 91800 Brunoy » : on ne le répète pas.
-        if city and city in address:
-            city = ""
-        location = ", ".join(part for part in (event.location_name, address, city) if part)
-        # Liste de couples (libellé, valeur). ``None`` ou "" seront ignorés.
+        status = None
+        if event.status:
+            status = event.status.fr
+
+        # Liste de couples (libellé, valeur). Les valeurs None ou "" seront ignorées.
         lines = [
             ("Titre", event.title_fr),
             ("Dates", event.daterange_fr),
-            ("Lieu", location),
-            ("Statut", event.status.fr if event.status else None),
+            ("Lieu", self._build_location(event)),
+            ("Statut", status),
             ("Public", _age_range(event.age_min, event.age_max)),
             ("Conditions", event.conditions_fr),
             ("Mots-clés", ", ".join(event.keywords_fr)),
         ]
-        return "\n".join(f"{label} : {value}" for label, value in lines if value)
+
+        header_lines = []
+        for label, value in lines:
+            if value:  # faux pour None et pour une chaîne vide
+                header_lines.append(f"{label} : {value}")
+        return "\n".join(header_lines)
+
+    def _build_location(self, event: AgendaEvent) -> str:
+        """« Nom du lieu, adresse, code postal ville », sans répétition."""
+        address = event.location_address or ""
+        city = _join_non_empty(" ", [event.location_postalcode, event.location_city])
+        # L'adresse contient souvent déjà « 91800 Brunoy » : on ne le répète pas.
+        if city and city in address:
+            city = ""
+        return _join_non_empty(", ", [event.location_name, address, city])
 
     def _build_body(self, event: AgendaEvent) -> str:
         long_text = self._cleaner.clean(event.longdescription_fr)
         short_text = (event.description_fr or "").strip()
+
         # La description courte est souvent le début tronqué ("…") de la longue :
         # on évite de l'écrire deux fois.
-        if short_text and short_text.rstrip("…").strip() not in long_text:
+        short_without_ellipsis = short_text.rstrip("…").strip()
+        if short_text and short_without_ellipsis not in long_text:
             return f"{short_text}\n\n{long_text}".strip()
         return long_text or short_text
 
@@ -113,10 +122,25 @@ class RecursiveTextChunker(Chunker):
             "city": event.location_city,
             "url": event.canonicalurl,
             "daterange": event.daterange_fr,
-            # datetime → chaîne ISO 8601 (JSON ne connaît pas les dates)
-            "firstdate_begin": event.firstdate_begin.isoformat() if event.firstdate_begin else None,
-            "lastdate_end": event.lastdate_end.isoformat() if event.lastdate_end else None,
+            "firstdate_begin": _to_iso(event.firstdate_begin),
+            "lastdate_end": _to_iso(event.lastdate_end),
         }
+
+
+def _join_non_empty(separator: str, values: list[str | None]) -> str:
+    """Assemble les valeurs non vides : ``(", ", ["a", None, "", "b"])`` → ``"a, b"``."""
+    non_empty = []
+    for value in values:
+        if value:
+            non_empty.append(value)
+    return separator.join(non_empty)
+
+
+def _to_iso(value: datetime | None) -> str | None:
+    """Date → chaîne ISO 8601 (``"2026-06-13T07:00:00+00:00"``), car JSON ne connaît pas les dates."""
+    if value is None:
+        return None
+    return value.isoformat()
 
 
 def _age_range(age_min: int | None, age_max: int | None) -> str | None:

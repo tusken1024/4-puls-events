@@ -7,12 +7,13 @@ from tests.conftest import FIXTURES_DIR
 
 
 def load_fixture_events() -> dict[str, AgendaEvent]:
-    """Les 3 événements réels des fichiers de test, indexés par uid."""
-    events = []
+    """Les 3 événements réels des fichiers de test, rangés par uid."""
+    events_by_uid = {}
     for name in ("page_1.json", "page_2.json"):
-        # ``extend`` ≈ List.addAll
-        events.extend(FileAgendaEventSource(FIXTURES_DIR / "openagenda" / name).fetch_events())
-    return {e.uid: e for e in events}
+        source = FileAgendaEventSource(FIXTURES_DIR / "openagenda" / name)
+        for event in source.fetch_events():
+            events_by_uid[event.uid] = event
+    return events_by_uid
 
 
 def test_is_a_chunker():
@@ -71,20 +72,29 @@ def test_metadata_for_rag_answers():
 
 
 def test_long_description_is_split_and_header_repeated():
-    paragraphs = "".join(f"<p>Paragraphe {i} : " + "texte " * 30 + "</p>" for i in range(10))
+    # 10 paragraphes HTML d'environ 200 caractères chacun.
+    # ``"texte " * 30`` répète la chaîne 30 fois.
+    paragraphs = ""
+    for i in range(10):
+        paragraphs += f"<p>Paragraphe {i} : " + "texte " * 30 + "</p>"
     event = AgendaEvent.from_record({"uid": "42", "title_fr": "Festival", "longdescription_fr": paragraphs})
 
     # Petite taille de chunk pour forcer le découpage
     chunks = RecursiveTextChunker(chunk_size=300, chunk_overlap=0).chunk(event)
 
     assert len(chunks) > 1
-    assert [c.id for c in chunks] == [f"42-{i}" for i in range(len(chunks))]
-    assert [c.metadata["chunk_index"] for c in chunks] == list(range(len(chunks)))
-    # L'en-tête est répété dans CHAQUE chunk
-    assert all(c.text.startswith("Titre : Festival\n\n") for c in chunks)
+    for index, chunk in enumerate(chunks):
+        assert chunk.id == f"42-{index}"
+        assert chunk.metadata["chunk_index"] == index
+        # L'en-tête est répété dans CHAQUE chunk
+        assert chunk.text.startswith("Titre : Festival\n\n")
+
     # Rien n'est perdu : chaque paragraphe se retrouve dans un chunk
-    full_text = " ".join(c.text for c in chunks)
-    assert all(f"Paragraphe {i} :" in full_text for i in range(10))
+    full_text = ""
+    for chunk in chunks:
+        full_text += chunk.text + " "
+    for i in range(10):
+        assert f"Paragraphe {i} :" in full_text
 
 
 def test_short_description_not_duplicated_when_prefix_of_long():
@@ -97,7 +107,7 @@ def test_short_description_not_duplicated_when_prefix_of_long():
         }
     )
     text = RecursiveTextChunker().chunk(event)[0].text
-    # ``str.count`` ≈ StringUtils.countMatches
+    # ``count`` : nombre d'occurrences de la phrase dans le texte
     assert text.count("Une exposition de peinture") == 1
 
 
@@ -113,4 +123,5 @@ def test_event_without_description_still_gives_one_chunk():
 
     chunks = RecursiveTextChunker().chunk(event)
 
-    assert [c.text for c in chunks] == ["Titre : Concert"]
+    assert len(chunks) == 1
+    assert chunks[0].text == "Titre : Concert"

@@ -52,6 +52,5 @@ def test_accepts_path_as_string(tmp_path):
 
 def test_missing_file_raises(tmp_path):
     source = FileAgendaEventSource(tmp_path / "absent.json")
-    # FileNotFoundError ≈ java.nio.file.NoSuchFileException
     with pytest.raises(FileNotFoundError):
         list(source.fetch_events())

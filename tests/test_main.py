@@ -2,7 +2,7 @@
 
 Les fabriques de ``config`` sont remplacées par des faux avec ``monkeypatch`` :
 on vérifie seulement que la commande appelle le bon service et affiche le
-résultat (≈ tester un ``CommandLineRunner`` avec des ``@MockBean``).
+résultat.
 """
 
 import json
@@ -25,7 +25,6 @@ def test_index_command(monkeypatch, capsys):
     main.main(["index"])
 
     # capsys : fixture pytest qui capture ce qui est écrit sur la console
-    # (≈ rediriger System.out dans un test)
     assert capsys.readouterr().out == "3 événements indexés en 4 chunks (faiss)\n"
 
 
@@ -70,6 +69,6 @@ def test_export_command_writes_raw_records(monkeypatch, tmp_path, capsys):
 
 
 def test_unknown_command_exits():
-    # argparse affiche l'aide et quitte (SystemExit ≈ System.exit(2))
+    # argparse affiche l'aide et quitte
     with pytest.raises(SystemExit):
         main.main(["inconnue"])
