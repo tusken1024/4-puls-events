@@ -1,10 +1,5 @@
 """Implémentation de ``Embedder`` avec le modèle ``mistral-embed`` de Mistral AI.
 
->>> Équivalent Spring AI : ``MistralAiEmbeddingModel``.
->>>
->>>     @Component
->>>     public class MistralEmbedder implements Embedder { ... }
-
 On s'appuie sur ``MistralAIEmbeddings`` de LangChain (package
 ``langchain-mistralai``), qui gère pour nous l'appel HTTP, le découpage en lots
 et les nouvelles tentatives en cas d'erreur. L'objet LangChain reste CACHÉ dans
@@ -47,7 +42,11 @@ class MistralEmbedder(Embedder):
         return self._get_client().embed_query(text)
 
     def _get_client(self) -> Embeddings:
-        """Crée le client LangChain au premier usage seulement (≈ ``@Lazy``).
+        """Crée le client LangChain au premier usage seulement (lazy loading).
+
+        Au premier appel, ``self._client`` vaut None : on crée le client et on
+        le garde dans ``self._client``. Aux appels suivants, on réutilise le
+        même client.
 
         Pourquoi ? Le constructeur de ``MistralAIEmbeddings`` télécharge un
         tokenizer depuis HuggingFace (accès réseau). Le créer tout de suite
@@ -55,7 +54,8 @@ class MistralEmbedder(Embedder):
         réseau, même pour une commande qui ne vectorise rien.
         """
         if self._client is None:
-            # Import local : la librairie n'est chargée que si on en a besoin.
+            # Import placé DANS la méthode (et non en haut du fichier) : la
+            # librairie n'est chargée que si on en a vraiment besoin.
             from langchain_mistralai import MistralAIEmbeddings
 
             # Le paramètre s'appelle ``api_key`` (alias de ``mistral_api_key``).

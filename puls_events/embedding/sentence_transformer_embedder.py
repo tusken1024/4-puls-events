@@ -1,21 +1,14 @@
 """Implémentation de ``Embedder`` avec la bibliothèque Sentence Transformers.
 
->>> Équivalent Spring AI : ``TransformersEmbeddingModel`` (modèle ONNX exécuté
->>> DANS la JVM, sans serveur externe).
->>>
->>>     @Component
->>>     public class SentenceTransformerEmbedder implements Embedder { ... }
-
 Différence avec les deux autres implémentations :
 
-  - ``MistralEmbedder``  : appel HTTP à une API distante (≈ ``RestTemplate``) ;
+  - ``MistralEmbedder``  : appel HTTP à une API distante ;
   - ``OllamaEmbedder``   : appel HTTP à un serveur local (un autre process) ;
   - ``SentenceTransformerEmbedder`` : le modèle tourne DANS notre process
-    Python, comme une simple librairie (≈ une dépendance Maven). Aucun serveur
-    à lancer, aucune clé.
+    Python, comme une simple librairie. Aucun serveur à lancer, aucune clé.
 
 Le modèle est téléchargé depuis Hugging Face au premier usage, puis gardé en
-cache dans ``~/.cache/huggingface`` (≈ le dépôt local ``~/.m2`` de Maven).
+cache dans ``~/.cache/huggingface``.
 Il utilise la carte graphique (CUDA) si elle est disponible, sinon le CPU.
 
 Modèle par défaut : ``BAAI/bge-m3`` (multilingue, vecteurs de 1024 nombres),
@@ -30,9 +23,12 @@ from typing import TYPE_CHECKING
 
 from puls_events.embedding.embedder import Embedder
 
-# ``TYPE_CHECKING`` vaut False à l'exécution : cet import ne sert qu'à l'éditeur
-# et aux vérificateurs de types. Il évite de charger PyTorch (plusieurs
-# secondes) au simple import du module.
+# Fonctionnalité avancée : ``TYPE_CHECKING`` vaut False quand le programme
+# tourne, et True seulement pour l'éditeur et les vérificateurs de types.
+# L'import ci-dessous sert donc uniquement à connaître le type
+# ``SentenceTransformer`` dans les annotations (ex. ``model: SentenceTransformer``),
+# sans charger PyTorch (plusieurs secondes) au simple import de ce fichier.
+# Le vrai import est fait plus bas, dans ``_get_model``, seulement si besoin.
 if TYPE_CHECKING:
     from sentence_transformers import SentenceTransformer
 
@@ -74,17 +70,22 @@ class SentenceTransformerEmbedder(Embedder):
         return vectors.tolist()
 
     def embed_query(self, text: str) -> list[float]:
-        return self._get_model().encode_query(text, normalize_embeddings=True).tolist()
+        vector = self._get_model().encode_query(text, normalize_embeddings=True)
+        return vector.tolist()  # tableau numpy → list[float]
 
     def _get_model(self) -> SentenceTransformer:
-        """Charge le modèle au premier usage seulement (≈ ``@Lazy``).
+        """Charge le modèle au premier usage seulement (lazy loading).
+
+        Au premier appel, ``self._model`` vaut None : on charge le modèle et on
+        le garde dans ``self._model``. Aux appels suivants, on le réutilise.
 
         Pourquoi ? Charger le modèle importe PyTorch, peut télécharger plusieurs
         Go et occupe la mémoire de la carte graphique. Une commande qui ne
         vectorise rien, ou un test unitaire, ne doit pas payer ce coût.
         """
         if self._model is None:
-            # Import local : PyTorch n'est chargé que si on en a besoin.
+            # Import placé DANS la méthode (et non en haut du fichier) : PyTorch
+            # n'est chargé que si on en a vraiment besoin.
             from sentence_transformers import SentenceTransformer
 
             model = SentenceTransformer(self._model_name)

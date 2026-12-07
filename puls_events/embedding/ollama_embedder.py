@@ -1,10 +1,5 @@
 """Implémentation de ``Embedder`` avec un modèle LOCAL servi par Ollama.
 
->>> Équivalent Spring AI : ``OllamaEmbeddingModel``.
->>>
->>>     @Component
->>>     public class OllamaEmbedder implements Embedder { ... }
-
 Ollama fait tourner des modèles sur la machine (http://localhost:11434) :
 gratuit, sans clé API, et aucune donnée n'est envoyée à l'extérieur. Modèle par
 défaut : ``bge-m3`` (multilingue, vecteurs de 1024 nombres, ~1,2 Go), à
@@ -50,9 +45,13 @@ class OllamaEmbedder(Embedder):
         client: Embeddings | None = None,
     ) -> None:
         self._dimension = dimension
+
+        # Si aucun client n'est fourni (cas normal hors tests), on crée le vrai.
         # Contrairement à MistralAIEmbeddings, la construction d'OllamaEmbeddings
         # ne fait aucun appel réseau : on peut le créer tout de suite.
-        self._client = client or OllamaEmbeddings(model=model, base_url=base_url)
+        if client is None:
+            client = OllamaEmbeddings(model=model, base_url=base_url)
+        self._client = client
 
     def dimension(self) -> int:
         return self._dimension

@@ -1,21 +1,15 @@
 """Interface de la couche VECTORISATION (embedding) : texte → vecteur.
 
->>> Équivalent Spring AI : l'interface ``EmbeddingModel``
->>> (implémentations ``MistralAiEmbeddingModel``, ``OpenAiEmbeddingModel``…).
->>>
->>>     public interface Embedder {
->>>         int dimension();
->>>         List<float[]> embedDocuments(List<String> texts);
->>>         float[] embedQuery(String text);
->>>     }
-
 Un *embedding* est une liste de nombres (un vecteur) qui représente le SENS
 d'un texte. Deux textes au sens proche ont des vecteurs proches : c'est ce qui
 permet la recherche « sémantique » dans la base vectorielle.
 
-Approche Python : un vecteur est simplement une ``list[float]``. Pas besoin de
-tableau typé ``float[]`` : les librairies (FAISS, numpy) le convertissent
-elles-mêmes au moment du calcul.
+En Python, un vecteur est simplement une ``list[float]`` : les librairies
+(FAISS, numpy) la convertissent elles-mêmes au moment du calcul.
+
+Trois implémentations : ``MistralEmbedder`` (API Mistral), ``OllamaEmbedder``
+(serveur Ollama local) et ``SentenceTransformerEmbedder`` (modèle chargé dans
+le programme Python). Le choix se fait par ``EMBEDDER`` dans la configuration.
 """
 
 from __future__ import annotations
@@ -28,7 +22,7 @@ class Embedder(ABC):
 
     @abstractmethod
     def dimension(self) -> int:
-        """Taille des vecteurs produits (1024 pour mistral-embed).
+        """Taille des vecteurs produits (1024 pour mistral-embed et bge-m3).
 
         Les bases vectorielles en ont besoin pour créer leur index ou leur colonne.
         """

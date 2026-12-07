@@ -43,7 +43,7 @@ class FakeEmbedder(Embedder):
 
     def __init__(self, dimension: int = 16) -> None:
         self._dimension = dimension
-        self.document_calls: list[list[str]] = []  # trace de chaque appel (≈ ArgumentCaptor)
+        self.document_calls: list[list[str]] = []  # trace de chaque appel, vérifiée par les tests
         self.query_calls: list[str] = []
 
     def dimension(self) -> int:
@@ -58,7 +58,7 @@ class FakeEmbedder(Embedder):
         return self._vector(text)
 
     def _vector(self, text: str) -> list[float]:
-        vector = [0.0] * self._dimension  # ≈ new float[dimension]
+        vector = [0.0] * self._dimension  # liste de « dimension » zéros
         vector[-1] = 0.1  # petite composante constante : jamais de vecteur nul
         for word in re.findall(r"\w+", text.lower()):
             # crc32 : hash stable d'une exécution à l'autre (le hash() Python ne l'est pas)
@@ -99,8 +99,8 @@ class RecordingEmbeddings(Embeddings):
     """Faux modèle LANGCHAIN (pas notre interface Embedder) : remplace
     MistralAIEmbeddings ou OllamaEmbeddings dans les tests de nos embedders.
 
-    Vecteurs prévisibles + trace des appels (≈ un stub Mockito écrit à la main,
-    avec un ArgumentCaptor dans ``self.calls``).
+    Il renvoie des vecteurs prévisibles et garde la trace de chaque appel
+    dans ``self.calls`` pour que les tests puissent la vérifier.
     """
 
     def __init__(self) -> None:
@@ -108,8 +108,11 @@ class RecordingEmbeddings(Embeddings):
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         self.calls.append(("documents", texts))
-        # Vecteur [longueur du texte, 1.0] : facile à vérifier dans les tests
-        return [[float(len(t)), 1.0] for t in texts]
+        # Un vecteur [longueur du texte, 1.0] par texte : facile à vérifier
+        vectors = []
+        for text in texts:
+            vectors.append([float(len(text)), 1.0])
+        return vectors
 
     def embed_query(self, text: str) -> list[float]:
         self.calls.append(("query", text))

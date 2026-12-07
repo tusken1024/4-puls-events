@@ -467,8 +467,12 @@ Les tests reprennent l'arborescence du code (comme `src/test/java`) :
 | | `extraction/test_file_agenda_event_source.py` | les deux formats de fichier, fichier absent |
 | découpage | `chunking/test_html_cleaner.py` | 11 cas HTML → texte |
 | | `chunking/test_recursive_text_chunker.py` | en-tête, statut annulé, métadonnées, découpage long, pas de doublon |
-| vectorisation | `embedding/test_mistral_embedder.py` | délégation à LangChain (faux client), pas d'appel réseau ; + 1 test d'intégration Mistral |
-| | `embedding/test_ollama_embedder.py` | idem pour Ollama, dimension configurable ; + 1 test d'intégration avec bge-m3 (ignoré si Ollama est arrêté) |
+| vectorisation | `embedding/test_mistral_embedder_mock.py` | délégation à LangChain (faux client), pas d'appel réseau |
+| | `embedding/test_mistral_embedder_integration.py` | 1 test d'intégration sur la vraie API Mistral (ignoré sans clé) |
+| | `embedding/test_ollama_embedder_mock.py` | idem pour Ollama, dimension configurable |
+| | `embedding/test_ollama_embedder_integration.py` | 1 test d'intégration avec bge-m3 (ignoré si Ollama est arrêté) |
+| | `embedding/test_sentence_transformer_embedder_mock.py` | faux modèle : conversion numpy → listes, normalisation, chargement paresseux, dimension vérifiée |
+| | `embedding/test_sentence_transformer_embedder_integration.py` | 1 test d'intégration avec un vrai petit modèle Hugging Face |
 | stockage | `storage/test_vector_store_contract.py` | **les mêmes 12 tests sur FAISS et PostgreSQL** (variante postgres = intégration) |
 | | `storage/test_faiss_vector_store.py` | sauvegarde / rechargement sur disque |
 | | `storage/test_postgres_vector_store.py` | SQL et paramètres envoyés, avec une fausse connexion |
