@@ -10,8 +10,8 @@ import json
 import pytest
 
 from puls_events import config, main
-from puls_events.model import Chunk, SearchResult
-from puls_events.service import IndexingReport
+from puls_events.model import Chunk, EvaluationResult, SearchResult
+from puls_events.service import ChatbotAnswer, IndexingReport
 
 
 def test_index_command(monkeypatch, capsys):
@@ -77,6 +77,76 @@ def test_export_command_writes_raw_records(monkeypatch, tmp_path, capsys):
     assert json.loads(output.read_text(encoding="utf-8")) == [{"uid": "1"}, {"uid": "2"}]
     assert "2 événements sauvegardés" in capsys.readouterr().out
     assert departments == ["Paris"]  # la fabrique reçoit bien les paramètres lus
+
+
+class FakeChatbotService:
+    """Faux chatbot : renvoie toujours la même réponse et note les questions reçues."""
+
+    def __init__(self):
+        self.questions = []
+
+    def ask(self, question, k):
+        self.questions.append((question, k))
+        source = SearchResult(Chunk("1-0", "1", "...", {"title": "Concert", "url": "https://x"}), 0.81234)
+        return ChatbotAnswer(answer=f"Réponse à : {question}", sources=[source])
+
+
+def test_ask_command(monkeypatch, capsys):
+    chatbot = FakeChatbotService()
+
+    def fake_create_chatbot_service(settings):
+        return chatbot
+
+    monkeypatch.setattr(config, "create_chatbot_service", fake_create_chatbot_service)
+
+    main.main(["ask", "un concert ?", "-k", "3"])
+
+    assert chatbot.questions == [("un concert ?", 3)]
+    output = capsys.readouterr().out
+    assert "Puls Events : Réponse à : un concert ?" in output
+    assert "0.812  Concert — https://x" in output
+
+
+def test_evaluate_command(monkeypatch, tmp_path, capsys):
+    dataset_path = tmp_path / "dataset.json"
+    dataset_path.write_text(
+        json.dumps(
+            {
+                "reference_date": "2026-12-07",
+                "cases": [{"id": "jazz", "question": "Du jazz ?", "reference_answer": "Jazz", "expected_event_uids": ["1"]}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    output_path = tmp_path / "results.csv"
+    received_dates = []
+
+    class FakeEvaluationService:
+        def evaluate(self, cases, k):
+            result = EvaluationResult(
+                case=cases[0],
+                answer="Du jazz à Massy",
+                source_event_uids=["1"],
+                similarity=0.8,
+                exact_match=False,
+                expected_event_found=True,
+            )
+            return [result]
+
+    def fake_create_evaluation_service(settings, reference_date):
+        received_dates.append(reference_date)
+        return FakeEvaluationService()
+
+    monkeypatch.setattr(config, "create_evaluation_service", fake_create_evaluation_service)
+
+    main.main(["evaluate", str(dataset_path), "-o", str(output_path)])
+
+    assert [str(d) for d in received_dates] == ["2026-12-07"]  # date du jeu de test
+    assert output_path.exists()
+    output = capsys.readouterr().out
+    assert "Similarité moyenne          : 0.800" in output
+    assert "Correspondance exacte       : 0%" in output
+    assert "Événement attendu retrouvé  : 100%" in output
 
 
 def test_unknown_command_exits():

@@ -1,15 +1,18 @@
 """Tests de la configuration : le bon paramètre → la bonne implémentation.
 """
 
+from datetime import date
 from pathlib import Path
 
 import pytest
+from langchain_mistralai import ChatMistralAI
+from langchain_ollama import ChatOllama
 
 from puls_events import config
 from puls_events.config import Settings
 from puls_events.embedding import MistralEmbedder, OllamaEmbedder, SentenceTransformerEmbedder
 from puls_events.extraction import ApiAgendaEventSource, FileAgendaEventSource
-from puls_events.service import IndexingService, SearchService
+from puls_events.service import ChatbotService, EvaluationService, IndexingService, SearchService
 from puls_events.storage import FaissVectorStore, PostgresVectorStore
 
 
@@ -143,3 +146,61 @@ def test_default_settings():
     assert settings.events_source == "file"
     assert settings.embedder == "ollama"
     assert settings.vector_store == "faiss"
+
+
+def test_chat_model_ollama():
+    settings = Settings(llm="ollama", ollama_chat_model="qwen2.5:7b")
+
+    chat_model = config.create_chat_model(settings)
+
+    assert isinstance(chat_model, ChatOllama)
+    assert chat_model.model == "qwen2.5:7b"
+    assert chat_model.temperature == 0
+
+
+def test_chat_model_mistral():
+    settings = Settings(llm="mistral", mistral_api_key="fausse-cle", mistral_chat_model="mistral-small-latest")
+
+    chat_model = config.create_chat_model(settings)
+
+    assert isinstance(chat_model, ChatMistralAI)
+    assert chat_model.model == "mistral-small-latest"
+
+
+def test_chat_model_mistral_needs_key():
+    with pytest.raises(ValueError, match="MISTRAL_API_KEY manquante"):
+        config.create_chat_model(Settings(llm="mistral", mistral_api_key=""))
+
+
+def test_chat_model_unknown():
+    with pytest.raises(ValueError, match="LLM inconnu"):
+        config.create_chat_model(Settings(llm="gpt"))
+
+
+def test_chatbot_service_is_assembled(tmp_path):
+    settings = Settings(embedder="ollama", llm="ollama", faiss_directory=tmp_path)
+
+    chatbot = config.create_chatbot_service(settings)
+
+    assert isinstance(chatbot, ChatbotService)
+
+
+def test_llm_settings_from_env(monkeypatch):
+    monkeypatch.setenv("LLM", "mistral")
+    monkeypatch.setenv("MISTRAL_CHAT_MODEL", "mistral-large-latest")
+    monkeypatch.setenv("OLLAMA_CHAT_MODEL", "llama3.1")
+
+    settings = Settings.from_env()
+
+    assert settings.llm == "mistral"
+    assert settings.mistral_chat_model == "mistral-large-latest"
+    assert settings.ollama_chat_model == "llama3.1"
+
+
+def test_evaluation_service_uses_reference_date(tmp_path):
+    settings = Settings(embedder="ollama", llm="ollama", faiss_directory=tmp_path)
+
+    service = config.create_evaluation_service(settings, date(2026, 12, 7))
+
+    assert isinstance(service, EvaluationService)
+    assert service._chatbot_service._fixed_today == date(2026, 12, 7)

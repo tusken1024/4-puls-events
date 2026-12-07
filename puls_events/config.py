@@ -10,21 +10,26 @@ sans toucher au code :
     EVENTS_SOURCE=api | file
     EMBEDDER=mistral | ollama | sentence-transformers
     VECTOR_STORE=faiss | postgres
+    LLM=mistral | ollama
 """
 
 from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 import psycopg
 from dotenv import load_dotenv
+from langchain_core.language_models import BaseChatModel
+from langchain_mistralai import ChatMistralAI
+from langchain_ollama import ChatOllama
 
 from puls_events.chunking import Chunker, RecursiveTextChunker
 from puls_events.embedding import Embedder, MistralEmbedder, OllamaEmbedder, SentenceTransformerEmbedder
 from puls_events.extraction import AgendaEventSource, ApiAgendaEventSource, FileAgendaEventSource
-from puls_events.service import IndexingService, SearchService
+from puls_events.service import ChatbotService, EvaluationService, IndexingService, SearchService
 from puls_events.storage import FaissVectorStore, PostgresVectorStore, VectorStore
 
 DEFAULT_POSTGRES_DSN = "postgresql://puls:puls@localhost:5432/puls_events"  # voir docker-compose.yml
@@ -49,6 +54,11 @@ class Settings:
     ollama_dimension: int = 1024  # doit correspondre au modèle Ollama choisi
     sentence_transformer_model: str = "BAAI/bge-m3"  # nom du modèle sur Hugging Face
     sentence_transformer_dimension: int = 1024  # doit correspondre au modèle choisi
+
+    # LLM qui rédige les réponses du chatbot (indépendant de l'embedder).
+    llm: str = "ollama"  # "mistral" ou "ollama"
+    mistral_chat_model: str = "mistral-small-latest"  # modèle de la plateforme Mistral
+    ollama_chat_model: str = "qwen2.5:7b"  # modèle installé avec `ollama pull`
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -77,6 +87,9 @@ class Settings:
             sentence_transformer_dimension=int(
                 os.getenv("SENTENCE_TRANSFORMER_DIMENSION", str(default.sentence_transformer_dimension))
             ),
+            llm=os.getenv("LLM", default.llm),
+            mistral_chat_model=os.getenv("MISTRAL_CHAT_MODEL", default.mistral_chat_model),
+            ollama_chat_model=os.getenv("OLLAMA_CHAT_MODEL", default.ollama_chat_model),
         )
 
 
@@ -164,3 +177,37 @@ def create_search_service(settings: Settings) -> SearchService:
     embedder = create_embedder(settings)
     vector_store = create_vector_store(settings, embedder.dimension())
     return SearchService(embedder=embedder, store=vector_store)
+
+
+def create_chat_model(settings: Settings) -> BaseChatModel:
+    """Le modèle de chat LangChain qui rédige les réponses.
+
+    ``BaseChatModel`` est l'interface commune de LangChain : ``ChatMistralAI``
+    et ``ChatOllama`` s'utilisent de la même façon dans la chaîne du chatbot.
+    temperature=0 : réponses les plus stables possible (peu de « créativité »),
+    ce qu'on veut pour des réponses factuelles et pour l'évaluation.
+    Aucune des deux constructions ne fait d'appel réseau.
+    """
+    match settings.llm:
+        case "mistral":
+            if not settings.mistral_api_key:
+                raise ValueError("MISTRAL_API_KEY manquante (fichier .env)")
+            return ChatMistralAI(model=settings.mistral_chat_model, api_key=settings.mistral_api_key, temperature=0)
+        case "ollama":
+            return ChatOllama(model=settings.ollama_chat_model, base_url=settings.ollama_base_url, temperature=0)
+        case other:
+            raise ValueError(f"LLM inconnu : {other!r} (attendu : mistral, ollama)")
+
+
+def create_chatbot_service(settings: Settings, today: date | None = None) -> ChatbotService:
+    """``today`` : date fixe pour l'évaluation ; None = la vraie date du jour."""
+    search_service = create_search_service(settings)
+    chat_model = create_chat_model(settings)
+    return ChatbotService(search_service=search_service, chat_model=chat_model, today=today)
+
+
+def create_evaluation_service(settings: Settings, reference_date: date) -> EvaluationService:
+    """Le chatbot est évalué à la date du jeu de test, pour des résultats reproductibles."""
+    chatbot_service = create_chatbot_service(settings, today=reference_date)
+    embedder = create_embedder(settings)
+    return EvaluationService(chatbot_service=chatbot_service, embedder=embedder)

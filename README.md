@@ -31,6 +31,12 @@ Dans `.env`, choisis le modèle d'embedding :
   (bibliothèque Sentence Transformers), sans serveur ni clé ; téléchargé
   depuis Hugging Face au premier usage.
 
+Puis le LLM qui rédige les réponses du chatbot :
+- `LLM=ollama` : modèle local `OLLAMA_CHAT_MODEL` (défaut `qwen2.5:7b`, à
+  installer avec `ollama pull qwen2.5:7b`) ;
+- `LLM=mistral` : API Mistral, modèle `MISTRAL_CHAT_MODEL` (défaut
+  `mistral-small-latest`), avec `MISTRAL_API_KEY`.
+
 ```bash
 uv run pytest -v
 ```
@@ -59,6 +65,14 @@ uv run 4-puls-events index
 uv run 4-puls-events search "un concert de jazz ce week-end ?"
 ```
 
+```bash
+uv run 4-puls-events ask "Je cherche un concert pour ce week-end en Essonne"
+```
+
+```bash
+uv run 4-puls-events evaluate
+```
+
 | Commande | Rôle | Équivalent Maven / Spring |
 |---|---|---|
 | `uv sync` | crée `.venv/` et installe les dépendances du lockfile | `mvn dependency:resolve` |
@@ -67,7 +81,9 @@ uv run 4-puls-events search "un concert de jazz ce week-end ?"
 | `uv run pytest -m integration` | tests d'intégration | `mvn verify -Dgroups=integration` |
 | `uv run 4-puls-events export` | API → `data/events.json` | — |
 | `uv run 4-puls-events index` | source → chunks → vecteurs → base | un `CommandLineRunner` |
-| `uv run 4-puls-events search "…"` | recherche sémantique | — |
+| `uv run 4-puls-events search "…"` | recherche sémantique (chunks bruts) | — |
+| `uv run 4-puls-events ask "…"` | réponse du chatbot (RAG) à une question | — |
+| `uv run 4-puls-events evaluate` | évalue le chatbot sur `evaluation/dataset.json` → `data/evaluation/results.csv` | — |
 | `docker compose up -d` | PostgreSQL + pgvector | idem |
 
 ---
@@ -102,6 +118,9 @@ du dessous.
                       config.py  (choisit les implémentations ≈ @Configuration)
                          │
         ┌────────────────┴────────────────┐
+        │                          ChatbotService ──► BaseChatModel (LangChain)
+        │                                 │              ├─ ChatOllama   (qwen2.5:7b)
+        │                                 ▼              └─ ChatMistralAI (API Mistral)
    IndexingService                   SearchService            ← couche SERVICE (≈ @Service)
         │                                 │
         ├─► AgendaEventSource             │                   ← EXTRACTION
@@ -130,7 +149,8 @@ puls_events/                                    ≈ com.example.pulsevents
 ├── model/
 │   ├── agenda_event.py                         AgendaEvent (+ GeoPoint, Timing, CodedLabel, Registration)
 │   ├── chunk.py                                Chunk
-│   └── search_result.py                        SearchResult
+│   ├── search_result.py                        SearchResult
+│   └── evaluation_*.py                         EvaluationCase, EvaluationDataset, EvaluationResult, EvaluationSummary
 ├── extraction/
 │   ├── agenda_event_source.py                  interface AgendaEventSource
 │   ├── api_agenda_event_source.py              impl : appel web OpenDataSoft
@@ -148,9 +168,15 @@ puls_events/                                    ≈ com.example.pulsevents
 │   ├── vector_store.py                         interface VectorStore
 │   ├── faiss_vector_store.py                   impl : FAISS
 │   └── postgres_vector_store.py                impl : PostgreSQL + pgvector
-└── service/
-    ├── indexing_service.py                     IndexingService
-    └── search_service.py                       SearchService
+├── service/
+│   ├── indexing_service.py                     IndexingService
+│   ├── search_service.py                       SearchService
+│   ├── chatbot_service.py                      ChatbotService (RAG : recherche + LLM)
+│   └── evaluation_service.py                   EvaluationService (questions de test → scores)
+└── evaluation/
+    ├── dataset_loader.py                       lecture de evaluation/dataset.json
+    ├── metrics.py                              similarité, correspondance exacte, événement retrouvé
+    └── report.py                               moyennes + CSV pour le classement manuel
 ```
 
 ### Changer d'implémentation sans toucher au code
@@ -161,6 +187,7 @@ Dans `.env` (≈ `application.properties`) :
 EVENTS_SOURCE=api       # ou file
 EMBEDDER=mistral        # ou ollama, sentence-transformers
 VECTOR_STORE=faiss      # ou postgres
+LLM=ollama              # ou mistral
 ```
 
 `config.py` lit ces valeurs et instancie la bonne classe :
@@ -439,7 +466,125 @@ FROM event_chunks ORDER BY embedding <=> %(q)s::vector LIMIT %(k)s;
 
 ---
 
-## 10. Tests
+## 10. Chatbot (`service/chatbot_service.py`)
+
+`ChatbotService` assemble le RAG complet, sans historique de conversation
+(chaque question est indépendante, comme demandé pour le POC) :
+
+```
+question
+   │
+   ├─► SearchService.search(question, k × 10)    ← Retrieval (FAISS)
+   │
+   ├─► keep_upcoming_events(…, k)                ← filtre dans le code :
+   │                                                événements terminés et doublons écartés
+   ├─► build_context(…)                          ← « [1] Titre… Période… Lien… »
+   │
+   └─► chaîne LangChain : prompt | chat_model | StrOutputParser()   ← Augmented + Generation
+                              │
+                              ▼
+                  ChatbotAnswer(answer=texte du LLM, sources=événements utilisés)
+```
+
+- **LangChain orchestre la génération** avec une chaîne LCEL :
+  `ChatPromptTemplate` (message système + message humain) → modèle de chat →
+  `StrOutputParser` (message → texte). L'opérateur `|` relie les étapes.
+- **Le modèle de chat est interchangeable** (`LLM=ollama | mistral`) : `config.py`
+  crée un `ChatOllama` ou un `ChatMistralAI`, tous deux des `BaseChatModel`
+  LangChain, avec `temperature=0` pour des réponses stables.
+- **Le prompt** impose de répondre en français, uniquement à partir des
+  événements fournis (pas d'invention), en citant titre, dates, lieu et lien,
+  et donne la date du jour (« Nous sommes le lundi 07/12/2026 ») pour les
+  questions du type « ce week-end ».
+- **Pourquoi filtrer les dates dans le code ?** Environ 3 % des événements
+  indexés sont à venir. Essai réel avec qwen2.5:7b et la question « un concert
+  ce week-end en Essonne » : sans filtre, le LLM recommandait un concert du
+  21 juin déjà passé (le texte « Dimanche 21 juin » n'a pas d'année). Avec
+  la « Période » complète dans le contexte, il proposait encore un événement
+  de mars 2026. Une fois les événements passés écartés AVANT l'appel au LLM,
+  il recommande le bon concert (dimanche 13/12/2026 à Évry). Une comparaison
+  de dates est fiable en Python, pas avec un petit LLM.
+- **Pas d'appel inutile au LLM** : base vide ou aucun événement à venir →
+  message fixe.
+
+---
+
+## 11. Évaluation du chatbot (`evaluate`)
+
+Une réponse est **correcte** si elle a le même sens et contient les mêmes
+informations que la réponse annotée par un humain.
+
+**Le jeu de test** : [evaluation/dataset.json](evaluation/dataset.json), avec
+12 questions construites à partir de vrais événements à venir de l'index.
+Chaque question a une réponse de référence rédigée à la main et la liste des
+`uid` d'événements attendus. Il couvre plusieurs scénarios :
+- dates (« ce week-end », « dimanche prochain ») ;
+- genre musical, public (tout-petits, bébés), lieu précis ;
+- question sur un événement précis (« Quand a lieu le concert de Ladaniva ? ») ;
+- robustesse : question hors sujet et événement déjà passé, qui ne doivent
+  donner aucune recommandation.
+
+La `reference_date` (2026-12-07) fixe la date du jour pour le chatbot pendant
+l'évaluation : « ce week-end » désigne toujours les 12 et 13 décembre 2026,
+et les résultats restent reproductibles. Le jeu dépend des événements indexés
+à cette date : après une nouvelle extraction, il faut le relire.
+
+**Les métriques** (`puls_events/evaluation/metrics.py`) :
+
+| Métrique | Calcul | Ce qu'elle mesure |
+|---|---|---|
+| Similarité | cosinus entre les embeddings (bge-m3) de la réponse et de la référence | le sens, même avec d'autres mots |
+| Correspondance exacte | mêmes mots, sans tenir compte des majuscules, des accents et de la ponctuation | très stricte : une réponse rédigée librement par un LLM n'y arrive presque jamais |
+| Événement attendu retrouvé | au moins un `uid` attendu parmi les sources données au LLM | la partie Retrieval seule (non applicable aux questions sans événement attendu) |
+| Classement manuel | colonne `classement_manuel` du CSV, à remplir par un humain | correcte / partiellement correcte / incorrecte |
+
+```
+evaluation/dataset.json ─► EvaluationService ─► ChatbotService.ask (date fixée)
+                                    │
+                                    ├─► metrics : similarité, exact match, événement retrouvé
+                                    ▼
+                    data/evaluation/results.csv + moyennes affichées
+```
+
+**Premiers résultats** (Ollama : bge-m3 + qwen2.5:7b, k = 5, le 07/12/2026) :
+
+```
+Similarité moyenne          : 0.802
+Correspondance exacte       : 0%
+Événement attendu retrouvé  : 100%
+```
+
+| Question | Similarité | Observation (relecture à confirmer) |
+|---|---|---|
+| concert-week-end | 0.787 | So Floyd (dimanche) recommandé ; Kalika + MDNS (samedi) absent des sources → partiel |
+| jazz-massy | 0.804 | concerts de jazz du Paul B listés, avec dates et liens |
+| tout-petits-massy | 0.917 | Bricolo, dès 3 ans, bonnes dates |
+| probleme-lapin | 0.849 | les deux dates et les deux lieux |
+| rap-ris-orangis | 0.725 | Piche, bonne date ; tarifs non repris |
+| bob-marley | 0.881 | Groundation, date, lieu, prix |
+| rando-celibataires | 0.858 | bonne randonnée du dimanche 13/12 |
+| ladaniva-date | 0.893 | bonne date ; première partie (Melina) non citée |
+| bebes-bievres | 0.896 | bon spectacle, bonne période |
+| marionnettes | 0.850 | Juste Irena, bonne date |
+| hors-sujet | 0.491 | dit que la question ne correspond à rien… puis recommande quand même So Floyd → incorrect |
+| evenement-passe | 0.674 | message « aucun événement à venir » : correct, mais la similarité reste moyenne car la référence est formulée autrement |
+
+Enseignements :
+- **La recherche fonctionne** : un événement attendu est toujours parmi les
+  sources. Le point faible est l'exhaustivité, quand plusieurs événements
+  répondent à la question (le concert du samedi manque).
+- **La correspondance exacte n'est pas adaptée** à des réponses rédigées
+  librement : 0 % alors que la plupart des réponses sont justes. La
+  similarité et le classement manuel sont plus parlants.
+- **La similarité ne suffit pas seule** : « evenement-passe » est correct
+  (0.674) alors que « hors-sujet » est incorrect (0.491). L'écart n'est pas
+  assez net pour fixer un seuil automatique, d'où le classement manuel.
+- **Robustesse** : le prompt doit interdire toute recommandation quand la
+  question ne porte pas sur des événements.
+
+---
+
+## 12. Tests
 
 | pytest | JUnit 5 / Spring |
 |---|---|
@@ -481,8 +626,14 @@ Les tests reprennent l'arborescence du code (comme `src/test/java`) :
 | | `storage/test_postgres_vector_store.py` | SQL et paramètres envoyés, avec une fausse connexion |
 | service | `service/test_indexing_service.py` | orchestration, vidage, lots, source vide (tout en faux) |
 | | `service/test_search_service.py` | délégation ; + un scénario complet index → recherche avec FAISS en mémoire |
-| config | `test_config.py` | bon paramètre → bonne implémentation ; config invalide → erreur |
-| CLI | `test_main.py` | commandes `index`, `search`, `export` |
+| | `service/test_chatbot_service.py` | faux LLM (`RecordingChatModel`) : prompt envoyé (date, contexte, question), filtrage des événements passés et des doublons, pas d'appel au LLM si rien à proposer |
+| | `service/test_chatbot_service_integration.py` | 1 test d'intégration avec Ollama (bge-m3 + qwen2.5:7b) : la question sur le jazz recommande le concert de jazz, avec son lien |
+| | `service/test_evaluation_service.py` | faux chatbot : chaque question est posée et notée |
+| évaluation | `evaluation/test_metrics.py` | cosinus, normalisation du texte, correspondance exacte, événement retrouvé |
+| | `evaluation/test_dataset_loader.py` | lecture du JSON ; le vrai `evaluation/dataset.json` est valide |
+| | `evaluation/test_report.py` | moyennes (dont « non applicable »), contenu du CSV |
+| config | `test_config.py` | bon paramètre → bonne implémentation (embedder, base, LLM) ; config invalide → erreur |
+| CLI | `test_main.py` | commandes `index`, `search`, `export`, `ask`, `evaluate` |
 
 ### Tests de contrat du stockage
 
@@ -505,7 +656,7 @@ Ces fichiers viennent d'un vrai appel, simplifiés et anonymisés : voir
 ### Résultats
 
 ```
-uv run pytest -v                 → 121 passed, 15 deselected
+uv run pytest -v                 → 181 passed, 17 deselected
 ```
 
 Tests d'intégration (`uv run pytest -m integration -v`) :
@@ -514,12 +665,14 @@ Tests d'intégration (`uv run pytest -m integration -v`) :
 - ✅ vrai serveur Ollama avec bge-m3 : la question « Où écouter de la
   musique ? » est plus proche de « Concert de jazz » que de « Exposition de
   peinture », sans mot commun ;
-- ❌ vraie API Mistral : `401 Unauthorized`, la clé du `.env` n'est pas une
-  clé valide. Le test passera avec une vraie clé.
+- ✅ chatbot avec Ollama (bge-m3 + qwen2.5:7b) : la question « Où écouter du
+  jazz ? » recommande la soirée jazz, avec son lien ;
+- ❌ vraie API Mistral : `402 Payment Required`, le compte n'a plus de crédit.
+  Le test passera avec un compte approvisionné.
 
 ---
 
-## 11. Antisèche Python pour dev Java
+## 13. Antisèche Python pour dev Java
 
 | Python | Java |
 |---|---|
@@ -552,9 +705,9 @@ Tests d'intégration (`uv run pytest -m integration -v`) :
 
 ---
 
-## 12. Prochaines étapes
+## 14. Prochaines étapes
 
-1. **Génération** : un LLM Mistral qui rédige la réponse à partir des chunks
-   renvoyés par `SearchService` (le « G » de RAG).
-2. **API FastAPI** (≈ `@RestController`) pour poser des questions.
-3. **Évaluation** de la qualité des réponses (ragas, déjà en dépendance de dev).
+1. **Relire le jeu de test** et remplir le classement manuel du CSV.
+2. **Filtres extraits de la question** (ville, dates, âge) par le LLM avant la
+   recherche, si l'évaluation montre des erreurs sur ces critères.
+3. **API FastAPI** (≈ `@RestController`) pour poser des questions.

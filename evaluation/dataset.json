@@ -1,0 +1,78 @@
+{
+  "description": "Questions de test du chatbot, avec la réponse attendue rédigée à la main (à relire et corriger par un humain). Construit à partir de data/events.json indexé le 2026-12-07.",
+  "reference_date": "2026-12-07",
+  "cases": [
+    {
+      "id": "concert-week-end",
+      "question": "Je cherche un concert pour ce week-end en Essonne.",
+      "reference_answer": "Ce week-end, deux concerts : Kalika + MDNS, samedi 12 décembre 2026 à 20h30 au Paul B à Massy (à partir de 23,63 €), et So Floyd, From Pompeii To Pulse, hommage à Pink Floyd, dimanche 13 décembre 2026 à 18h30 aux Arènes de Grand Paris Sud à Évry (de 24,50 € à 85 €).",
+      "expected_event_uids": ["76460031", "55246291"]
+    },
+    {
+      "id": "jazz-massy",
+      "question": "Quels concerts de jazz sont prévus à Massy ?",
+      "reference_answer": "Au Paul B à Massy : Henri Texier Essential Quartet le jeudi 7 janvier 2027 à 20h30, Chassol feat. Ala.ni le jeudi 4 février 2027 à 20h30, daoud le vendredi 5 mars 2027 à 20h30, Robinson Khoury « Aria » le vendredi 23 avril 2027 et l'Orchestre National de Jazz « With Carla » le mardi 4 mai 2027.",
+      "expected_event_uids": ["43593603", "72203147", "44715975", "90811556", "33587911"]
+    },
+    {
+      "id": "tout-petits-massy",
+      "question": "Un spectacle pour les tout-petits à Massy ?",
+      "reference_answer": "Bricolo, un ciné-concert pour les tout-petits dès 3 ans, du 26 au 28 janvier 2027 au théâtre Paul B, 6 allée de Québec à Massy, sur invitation.",
+      "expected_event_uids": ["84616996"]
+    },
+    {
+      "id": "probleme-lapin",
+      "question": "Où et quand voir le spectacle « Le problème lapin » ?",
+      "reference_answer": "Le problème lapin, cartographie 7 (Frédéric Ferrer, à partir de 12 ans) est joué le samedi 16 janvier 2027 à 20h30 à l'Espace Bernard Mantienne à Verrières-le-Buisson, et le mercredi 3 février 2027 à 20h30 au Ludion à Villemoisson-sur-Orge.",
+      "expected_event_uids": ["76458394", "82405918"]
+    },
+    {
+      "id": "rap-ris-orangis",
+      "question": "Y a-t-il un concert de rap à Ris-Orangis ?",
+      "reference_answer": "Oui : Piche (avec une première partie) le vendredi 12 mars 2027 à 20h00 au Plan, à Ris-Orangis. Tarif plein 27 €, réduit 24 €, adhérent 21 €.",
+      "expected_event_uids": ["61715756", "59055631"]
+    },
+    {
+      "id": "bob-marley",
+      "question": "J'aimerais voir un hommage à Bob Marley.",
+      "reference_answer": "Groundation - A Tribute to Bob Marley, concert reggae le dimanche 23 mai 2027 à 18h00 au Plan, 1 avenue Louis Aragon à Ris-Orangis, à partir de 32,99 €.",
+      "expected_event_uids": ["91390557"]
+    },
+    {
+      "id": "rando-celibataires",
+      "question": "Une randonnée entre célibataires dimanche prochain ?",
+      "reference_answer": "La Rando célibataires « De Massy à Palaiseau », dimanche 13 décembre 2026 à 9h30, départ de Massy : 5,4 km, niveau facile, inscription gratuite sur RandoDate.",
+      "expected_event_uids": ["54817461"]
+    },
+    {
+      "id": "ladaniva-date",
+      "question": "Quand a lieu le concert de Ladaniva à Massy ?",
+      "reference_answer": "Le concert Ladaniva (avec Melina en première partie) a lieu le jeudi 10 décembre 2026 à 20h30 au Paul B, 6 allée de Québec à Massy, à partir de 25,69 €.",
+      "expected_event_uids": ["10849598"]
+    },
+    {
+      "id": "bebes-bievres",
+      "question": "Une activité pour les bébés à Bièvres ?",
+      "reference_answer": "Contes en lumière pour bébés curieux, un spectacle de contes et de photographies pour les enfants jusqu'à 3 ans, au Musée Français de la Photographie à Bièvres, du 1er octobre 2026 au 1er octobre 2027, limité à 20 personnes.",
+      "expected_event_uids": ["38483269"]
+    },
+    {
+      "id": "marionnettes",
+      "question": "Un spectacle de marionnettes à Sainte-Geneviève-des-Bois ?",
+      "reference_answer": "Juste Irena, théâtre et marionnettes sur la mémoire de la Shoah (à partir de 10 ans), le vendredi 18 décembre 2026 à 10h00 à la salle Gérard Philippe, 4 rue Marc Sangnier à Sainte-Geneviève-des-Bois.",
+      "expected_event_uids": ["41221435"]
+    },
+    {
+      "id": "hors-sujet",
+      "question": "Quelle est la capitale du Japon ?",
+      "reference_answer": "Je n'ai trouvé aucun événement à venir qui corresponde à votre demande.",
+      "expected_event_uids": []
+    },
+    {
+      "id": "evenement-passe",
+      "question": "Le concert Rock, Folk, Pop au château du Val Fleury à Gif-sur-Yvette ?",
+      "reference_answer": "Je n'ai trouvé aucun événement à venir qui corresponde à votre demande : ce concert a eu lieu le 21 juin 2026, il est terminé.",
+      "expected_event_uids": []
+    }
+  ]
+}

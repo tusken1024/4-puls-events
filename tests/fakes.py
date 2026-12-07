@@ -12,6 +12,8 @@ import zlib
 from collections.abc import Iterator
 
 from langchain_core.embeddings import Embeddings
+from langchain_core.language_models.fake_chat_models import FakeListChatModel
+from pydantic import Field
 
 from puls_events.embedding import Embedder
 from puls_events.extraction import AgendaEventSource
@@ -119,3 +121,29 @@ class RecordingEmbeddings(Embeddings):
     def embed_query(self, text: str) -> list[float]:
         self.calls.append(("query", text))
         return [float(len(text)), 0.0]
+
+
+class RecordingChatModel(FakeListChatModel):
+    """Faux modèle de chat LANGCHAIN : remplace ChatMistralAI ou ChatOllama.
+
+    ``FakeListChatModel`` (fourni par LangChain) renvoie, dans l'ordre, les
+    réponses de la liste ``responses``. On ajoute la trace des prompts reçus,
+    pour vérifier ce que le chatbot envoie au LLM.
+
+    Usage : ``RecordingChatModel(responses=["réponse 1", "réponse 2"])``.
+    """
+
+    # Les modèles LangChain sont des classes *pydantic* : leurs attributs se
+    # déclarent comme les champs d'une dataclass. ``Field(default_factory=list)``
+    # crée une nouvelle liste vide pour chaque objet, comme
+    # ``field(default_factory=dict)`` dans ``Chunk``.
+    prompts: list[str] = Field(default_factory=list)
+
+    def _call(self, messages, *args, **kwargs):
+        # messages = liste des messages du prompt (système puis humain) :
+        # on garde leur texte, mis bout à bout.
+        texts = []
+        for message in messages:
+            texts.append(message.content)
+        self.prompts.append("\n".join(texts))
+        return super()._call(messages, *args, **kwargs)
