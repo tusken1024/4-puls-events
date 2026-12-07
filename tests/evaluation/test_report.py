@@ -4,8 +4,8 @@ import csv
 
 import pytest
 
-from puls_events.evaluation import summarize, write_csv
-from puls_events.model import EvaluationCase, EvaluationResult, EvaluationSummary
+from tests.evaluation.model import EvaluationCase, EvaluationResult, EvaluationSummary
+from tests.evaluation.report import summarize, write_csv
 
 
 def make_result(case_id, similarity, exact, found, expected_uids=None):

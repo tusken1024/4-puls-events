@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from puls_events.model.evaluation_case import EvaluationCase
+from tests.evaluation.model.evaluation_case import EvaluationCase
 
 
 @dataclass(frozen=True)

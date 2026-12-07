@@ -2,7 +2,7 @@
 
 import pytest
 
-from puls_events.evaluation.metrics import (
+from tests.evaluation.metrics import (
     cosine_similarity,
     exact_match,
     expected_event_found,

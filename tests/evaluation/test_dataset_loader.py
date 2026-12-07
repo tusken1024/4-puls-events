@@ -3,8 +3,8 @@
 import json
 from datetime import date
 
-from puls_events.evaluation import load_dataset
-from puls_events.model import EvaluationCase
+from tests.evaluation.dataset_loader import DATASET_PATH, load_dataset
+from tests.evaluation.model import EvaluationCase
 
 
 def test_load_dataset(tmp_path):
@@ -39,7 +39,7 @@ def test_load_dataset(tmp_path):
 
 def test_project_dataset_is_valid():
     # Le vrai fichier du projet se lit sans erreur et ses ids sont uniques.
-    dataset = load_dataset("evaluation/dataset.json")
+    dataset = load_dataset(DATASET_PATH)
 
     assert len(dataset.cases) >= 10
     ids = []

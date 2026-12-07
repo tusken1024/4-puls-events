@@ -59,11 +59,13 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # Options ajoutées à chaque lancement : exclut les tests marqués
-# `integration` (≈ <excludedGroups>integration</excludedGroups>).
-# `uv run pytest -m integration` les sélectionne (le dernier -m l'emporte).
-addopts = "-m 'not integration'"
+# `integration` et `evaluation` (≈ <excludedGroups>integration,evaluation</excludedGroups>).
+# `uv run pytest -m integration` ou `-m evaluation` les sélectionne
+# (le dernier -m l'emporte).
+addopts = "-m 'not integration and not evaluation'"
 # Déclaration des étiquettes autorisées (≈ @Tag) ; une étiquette non déclarée
 # provoque un avertissement.
 markers = [
     "integration: appelle la vraie API OpenDataSoft (réseau requis)",
+    "evaluation: évalue le vrai chatbot sur tests/evaluation/dataset.json (base indexée + modèles requis)",
 ]

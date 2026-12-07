@@ -10,7 +10,7 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 
-from puls_events.model import EvaluationResult, EvaluationSummary
+from tests.evaluation.model import EvaluationResult, EvaluationSummary
 
 CSV_COLUMNS = [
     "id",

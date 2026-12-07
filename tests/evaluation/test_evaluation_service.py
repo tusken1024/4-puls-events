@@ -2,8 +2,10 @@
 
 import pytest
 
-from puls_events.model import Chunk, EvaluationCase, SearchResult
-from puls_events.service import ChatbotAnswer, EvaluationService
+from puls_events.model import Chunk, SearchResult
+from puls_events.service import ChatbotAnswer
+from tests.evaluation.evaluation_service import EvaluationService
+from tests.evaluation.model import EvaluationCase
 from tests.fakes import FakeEmbedder
 
 

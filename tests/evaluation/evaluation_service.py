@@ -3,15 +3,15 @@
 Pour chaque question du jeu de test :
   1. le chatbot répond (recherche + LLM), comme pour un utilisateur ;
   2. sa réponse est comparée à la réponse annotée par un humain (voir
-     ``puls_events/evaluation/metrics.py``).
+     ``metrics.py``).
 """
 
 from __future__ import annotations
 
 from puls_events.embedding import Embedder
-from puls_events.evaluation.metrics import exact_match, expected_event_found, semantic_similarity
-from puls_events.model import EvaluationCase, EvaluationResult
 from puls_events.service.chatbot_service import DEFAULT_TOP_K, ChatbotService
+from tests.evaluation.metrics import exact_match, expected_event_found, semantic_similarity
+from tests.evaluation.model import EvaluationCase, EvaluationResult
 
 
 class EvaluationService:

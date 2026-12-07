@@ -1,6 +1,6 @@
 """Lecture du jeu de questions de test (fichier JSON).
 
-Format attendu (voir ``evaluation/dataset.json``) ::
+Format attendu (voir ``tests/evaluation/dataset.json``) ::
 
     {
       "reference_date": "2026-12-07",
@@ -21,7 +21,11 @@ import json
 from datetime import date
 from pathlib import Path
 
-from puls_events.model import EvaluationCase, EvaluationDataset
+from tests.evaluation.model import EvaluationCase, EvaluationDataset
+
+# Le jeu de questions du projet, à côté de ce fichier (≈ src/test/resources).
+# Chemin calculé depuis ``__file__`` : il ne dépend pas du dossier de lancement.
+DATASET_PATH = Path(__file__).parent / "dataset.json"
 
 
 def load_dataset(path: Path | str) -> EvaluationDataset:

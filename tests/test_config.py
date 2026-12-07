@@ -1,7 +1,6 @@
 """Tests de la configuration : le bon paramètre → la bonne implémentation.
 """
 
-from datetime import date
 from pathlib import Path
 
 import pytest
@@ -12,7 +11,7 @@ from puls_events import config
 from puls_events.config import Settings
 from puls_events.embedding import MistralEmbedder, OllamaEmbedder, SentenceTransformerEmbedder
 from puls_events.extraction import ApiAgendaEventSource, FileAgendaEventSource
-from puls_events.service import ChatbotService, EvaluationService, IndexingService, SearchService
+from puls_events.service import ChatbotService, IndexingService, SearchService
 from puls_events.storage import FaissVectorStore, PostgresVectorStore
 
 
@@ -195,12 +194,3 @@ def test_llm_settings_from_env(monkeypatch):
     assert settings.llm == "mistral"
     assert settings.mistral_chat_model == "mistral-large-latest"
     assert settings.ollama_chat_model == "llama3.1"
-
-
-def test_evaluation_service_uses_reference_date(tmp_path):
-    settings = Settings(embedder="ollama", llm="ollama", faiss_directory=tmp_path)
-
-    service = config.create_evaluation_service(settings, date(2026, 12, 7))
-
-    assert isinstance(service, EvaluationService)
-    assert service._chatbot_service._fixed_today == date(2026, 12, 7)

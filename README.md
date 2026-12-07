@@ -70,7 +70,7 @@ uv run 4-puls-events ask "Je cherche un concert pour ce week-end en Essonne"
 ```
 
 ```bash
-uv run 4-puls-events evaluate
+uv run pytest -m evaluation -s
 ```
 
 | Commande | Rôle | Équivalent Maven / Spring |
@@ -79,11 +79,11 @@ uv run 4-puls-events evaluate
 | `uv add psycopg` / `uv add --dev responses` | ajoute une dépendance (prod / test) | `<dependency>` / `<scope>test</scope>` |
 | `uv run pytest` | tests unitaires | `mvn test` |
 | `uv run pytest -m integration` | tests d'intégration | `mvn verify -Dgroups=integration` |
+| `uv run pytest -m evaluation -s` | évalue le chatbot sur `tests/evaluation/dataset.json` → `data/evaluation/results.csv` | `mvn verify -Pevaluation` (profil dédié) |
 | `uv run 4-puls-events export` | API → `data/events.json` | — |
 | `uv run 4-puls-events index` | source → chunks → vecteurs → base | un `CommandLineRunner` |
 | `uv run 4-puls-events search "…"` | recherche sémantique (chunks bruts) | — |
 | `uv run 4-puls-events ask "…"` | réponse du chatbot (RAG) à une question | — |
-| `uv run 4-puls-events evaluate` | évalue le chatbot sur `evaluation/dataset.json` → `data/evaluation/results.csv` | — |
 | `docker compose up -d` | PostgreSQL + pgvector | idem |
 
 ---
@@ -149,8 +149,7 @@ puls_events/                                    ≈ com.example.pulsevents
 ├── model/
 │   ├── agenda_event.py                         AgendaEvent (+ GeoPoint, Timing, CodedLabel, Registration)
 │   ├── chunk.py                                Chunk
-│   ├── search_result.py                        SearchResult
-│   └── evaluation_*.py                         EvaluationCase, EvaluationDataset, EvaluationResult, EvaluationSummary
+│   └── search_result.py                        SearchResult
 ├── extraction/
 │   ├── agenda_event_source.py                  interface AgendaEventSource
 │   ├── api_agenda_event_source.py              impl : appel web OpenDataSoft
@@ -171,12 +170,16 @@ puls_events/                                    ≈ com.example.pulsevents
 ├── service/
 │   ├── indexing_service.py                     IndexingService
 │   ├── search_service.py                       SearchService
-│   ├── chatbot_service.py                      ChatbotService (RAG : recherche + LLM)
-│   └── evaluation_service.py                   EvaluationService (questions de test → scores)
-└── evaluation/
-    ├── dataset_loader.py                       lecture de evaluation/dataset.json
-    ├── metrics.py                              similarité, correspondance exacte, événement retrouvé
-    └── report.py                               moyennes + CSV pour le classement manuel
+│   └── chatbot_service.py                      ChatbotService (RAG : recherche + LLM)
+
+tests/evaluation/                               ≈ src/test/java : code de TEST, absent du paquet livré
+├── dataset.json                                questions annotées (≈ src/test/resources)
+├── model/evaluation_*.py                       EvaluationCase, EvaluationDataset, EvaluationResult, EvaluationSummary
+├── dataset_loader.py                           lecture de dataset.json
+├── metrics.py                                  similarité, correspondance exacte, événement retrouvé
+├── report.py                                   moyennes + CSV pour le classement manuel
+├── evaluation_service.py                       EvaluationService (questions de test → scores)
+└── test_chatbot_evaluation.py                  l'évaluation réelle (marqueur `evaluation`)
 ```
 
 ### Changer d'implémentation sans toucher au code
@@ -509,12 +512,31 @@ question
 
 ---
 
-## 11. Évaluation du chatbot (`evaluate`)
+## 11. Évaluation du chatbot
 
 Une réponse est **correcte** si elle a le même sens et contient les mêmes
 informations que la réponse annotée par un humain.
 
-**Le jeu de test** : [evaluation/dataset.json](evaluation/dataset.json), avec
+**Où se trouve le code** : l'évaluation sert à mesurer la qualité, elle ne
+fait pas partie de l'application. Tout son code est donc sous
+[tests/evaluation/](tests/evaluation/) (≈ `src/test/java` : jamais embarqué
+dans le jar). `pyproject.toml` ne construit que le package `puls_events` :
+rien de l'évaluation n'est livré. Elle réutilise les fabriques de `config.py`
+pour assembler le vrai chatbot (≈ une `@TestConfiguration`).
+
+**Lancement** : c'est un test pytest marqué `evaluation`, exclu par défaut
+comme les tests d'intégration (≈ `@Tag("evaluation")` + profil Maven dédié).
+Il faut une base indexée et les modèles du `.env` disponibles :
+
+```bash
+uv run pytest -m evaluation -s
+```
+
+`-s` affiche les `print` du test (pytest les masque sinon, ≈ la sortie
+console capturée par Surefire). Ce test ne juge pas la qualité : il vérifie
+seulement que chaque question a une réponse, et produit la mesure.
+
+**Le jeu de test** : [tests/evaluation/dataset.json](tests/evaluation/dataset.json), avec
 12 questions construites à partir de vrais événements à venir de l'index.
 Chaque question a une réponse de référence rédigée à la main et la liste des
 `uid` d'événements attendus. Il couvre plusieurs scénarios :
@@ -529,7 +551,7 @@ l'évaluation : « ce week-end » désigne toujours les 12 et 13 décembre 2026,
 et les résultats restent reproductibles. Le jeu dépend des événements indexés
 à cette date : après une nouvelle extraction, il faut le relire.
 
-**Les métriques** (`puls_events/evaluation/metrics.py`) :
+**Les métriques** (`tests/evaluation/metrics.py`) :
 
 | Métrique | Calcul | Ce qu'elle mesure |
 |---|---|---|
@@ -539,11 +561,11 @@ et les résultats restent reproductibles. Le jeu dépend des événements index�
 | Classement manuel | colonne `classement_manuel` du CSV, à remplir par un humain | correcte / partiellement correcte / incorrecte |
 
 ```
-evaluation/dataset.json ─► EvaluationService ─► ChatbotService.ask (date fixée)
-                                    │
-                                    ├─► metrics : similarité, exact match, événement retrouvé
-                                    ▼
-                    data/evaluation/results.csv + moyennes affichées
+tests/evaluation/dataset.json ─► EvaluationService ─► ChatbotService.ask (date fixée)
+                                          │
+                                          ├─► metrics : similarité, exact match, événement retrouvé
+                                          ▼
+                          data/evaluation/results.csv + moyennes affichées
 ```
 
 **Premiers résultats** (Ollama : bge-m3 + qwen2.5:7b, k = 5, le 07/12/2026) :
@@ -592,7 +614,7 @@ Enseignements :
 | `assert a == b` | `assertEquals` / AssertJ (pytest affiche un diff détaillé) |
 | `with pytest.raises(X, match="…"):` | `assertThrows(X.class, …)` + message |
 | `@pytest.mark.parametrize` | `@ParameterizedTest` + `@CsvSource` |
-| `@pytest.mark.integration` + `addopts = "-m 'not integration'"` | `@Tag("integration")` + `<excludedGroups>` |
+| `@pytest.mark.integration` / `evaluation` + `addopts = "-m 'not integration and not evaluation'"` | `@Tag("integration")` + `<excludedGroups>` |
 | `@pytest.fixture` (injectée par nom de paramètre) | `@BeforeEach` / champ `@Autowired` |
 | fixture avec `params=[...]` | classe de test abstraite + une sous-classe par implémentation |
 | `conftest.py` | `@TestConfiguration` / classe de base de test |
@@ -628,12 +650,13 @@ Les tests reprennent l'arborescence du code (comme `src/test/java`) :
 | | `service/test_search_service.py` | délégation ; + un scénario complet index → recherche avec FAISS en mémoire |
 | | `service/test_chatbot_service.py` | faux LLM (`RecordingChatModel`) : prompt envoyé (date, contexte, question), filtrage des événements passés et des doublons, pas d'appel au LLM si rien à proposer |
 | | `service/test_chatbot_service_integration.py` | 1 test d'intégration avec Ollama (bge-m3 + qwen2.5:7b) : la question sur le jazz recommande le concert de jazz, avec son lien |
-| | `service/test_evaluation_service.py` | faux chatbot : chaque question est posée et notée |
 | évaluation | `evaluation/test_metrics.py` | cosinus, normalisation du texte, correspondance exacte, événement retrouvé |
-| | `evaluation/test_dataset_loader.py` | lecture du JSON ; le vrai `evaluation/dataset.json` est valide |
+| | `evaluation/test_dataset_loader.py` | lecture du JSON ; le vrai `tests/evaluation/dataset.json` est valide |
 | | `evaluation/test_report.py` | moyennes (dont « non applicable »), contenu du CSV |
+| | `evaluation/test_evaluation_service.py` | faux chatbot : chaque question est posée et notée |
+| | `evaluation/test_chatbot_evaluation.py` | l'évaluation réelle (marqueur `evaluation`, lancée à la demande) |
 | config | `test_config.py` | bon paramètre → bonne implémentation (embedder, base, LLM) ; config invalide → erreur |
-| CLI | `test_main.py` | commandes `index`, `search`, `export`, `ask`, `evaluate` |
+| CLI | `test_main.py` | commandes `index`, `search`, `export`, `ask` |
 
 ### Tests de contrat du stockage
 
@@ -656,7 +679,7 @@ Ces fichiers viennent d'un vrai appel, simplifiés et anonymisés : voir
 ### Résultats
 
 ```
-uv run pytest -v                 → 181 passed, 17 deselected
+uv run pytest -v                 → 179 passed, 18 deselected
 ```
 
 Tests d'intégration (`uv run pytest -m integration -v`) :

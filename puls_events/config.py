@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from datetime import date
 from pathlib import Path
 
 import psycopg
@@ -29,7 +28,7 @@ from langchain_ollama import ChatOllama
 from puls_events.chunking import Chunker, RecursiveTextChunker
 from puls_events.embedding import Embedder, MistralEmbedder, OllamaEmbedder, SentenceTransformerEmbedder
 from puls_events.extraction import AgendaEventSource, ApiAgendaEventSource, FileAgendaEventSource
-from puls_events.service import ChatbotService, EvaluationService, IndexingService, SearchService
+from puls_events.service import ChatbotService, IndexingService, SearchService
 from puls_events.storage import FaissVectorStore, PostgresVectorStore, VectorStore
 
 DEFAULT_POSTGRES_DSN = "postgresql://puls:puls@localhost:5432/puls_events"  # voir docker-compose.yml
@@ -199,15 +198,7 @@ def create_chat_model(settings: Settings) -> BaseChatModel:
             raise ValueError(f"LLM inconnu : {other!r} (attendu : mistral, ollama)")
 
 
-def create_chatbot_service(settings: Settings, today: date | None = None) -> ChatbotService:
-    """``today`` : date fixe pour l'évaluation ; None = la vraie date du jour."""
+def create_chatbot_service(settings: Settings) -> ChatbotService:
     search_service = create_search_service(settings)
     chat_model = create_chat_model(settings)
-    return ChatbotService(search_service=search_service, chat_model=chat_model, today=today)
-
-
-def create_evaluation_service(settings: Settings, reference_date: date) -> EvaluationService:
-    """Le chatbot est évalué à la date du jeu de test, pour des résultats reproductibles."""
-    chatbot_service = create_chatbot_service(settings, today=reference_date)
-    embedder = create_embedder(settings)
-    return EvaluationService(chatbot_service=chatbot_service, embedder=embedder)
+    return ChatbotService(search_service=search_service, chat_model=chat_model)

@@ -1,11 +1,11 @@
-"""Modèle : un jeu de questions de test (fichier ``evaluation/dataset.json``)."""
+"""Modèle : un jeu de questions de test (fichier ``tests/evaluation/dataset.json``)."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
 
-from puls_events.model.evaluation_case import EvaluationCase
+from tests.evaluation.model.evaluation_case import EvaluationCase
 
 
 @dataclass(frozen=True)
