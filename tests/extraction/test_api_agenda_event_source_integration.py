@@ -1,8 +1,7 @@
 """Test d'INTÉGRATION de ``ApiAgendaEventSource`` : appelle la vraie API OpenDataSoft.
 
 Réseau requis. Exclu par défaut via ``addopts = "-m 'not integration'"`` dans
-pyproject.toml ≈ ``@Tag("integration")`` + ``excludedGroups`` de Surefire.
-Lancement explicite : ``uv run pytest -m integration -v``.
+pyproject.toml. Lancement explicite : ``uv run pytest -m integration -v``.
 
 Les tests unitaires (sans réseau) sont dans ``test_api_agenda_event_source_mock.py``.
 """
@@ -15,7 +14,7 @@ from puls_events.extraction import ApiAgendaEventSource
 
 
 # Le « mark » est une étiquette déclarée dans pyproject.toml ([tool.pytest]
-# markers) ≈ @Tag("integration") en JUnit 5.
+# markers) : elle permet d'inclure ou d'exclure ce test avec ``-m``.
 @pytest.mark.integration
 def test_real_api_returns_essonne_events_in_window():
     today = date.today()
@@ -28,7 +27,7 @@ def test_real_api_returns_essonne_events_in_window():
     lower = datetime(since.year, since.month, since.day, tzinfo=timezone.utc)
     upper = datetime(2028, 1, 1, tzinfo=timezone.utc)
 
-    seen_uids = set()  # ensemble vide (sans doublon) ≈ new HashSet<>()
+    seen_uids = set()  # ensemble vide : chaque valeur n'y apparaît qu'une fois
     previous_end = None
     for event in events:
         assert event.uid not in seen_uids, "doublons dans la pagination"
@@ -36,7 +35,7 @@ def test_real_api_returns_essonne_events_in_window():
 
         assert event.location_department == "Essonne"
         assert event.lastdate_end is not None
-        # Comparaison chaînée ≈ !lower.isAfter(x) && !x.isAfter(upper)
+        # Comparaison chaînée : vrai si lower <= date ET date <= upper
         assert lower <= event.lastdate_end <= upper
 
         # Tri par lastdate_end : chaque date >= la précédente

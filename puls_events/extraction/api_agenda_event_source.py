@@ -42,7 +42,7 @@ DEFAULT_TIMEOUT = 30.0  # secondes ; requests n'a PAS de timeout par défaut (at
 
 
 class OpenAgendaError(RuntimeError):
-    """Erreur fonctionnelle du client Open Agenda (≈ exception métier non vérifiée)."""
+    """Erreur fonctionnelle de la source Open Agenda (ex. trop de résultats)."""
 
 
 def build_where(
@@ -62,11 +62,11 @@ def build_where(
         location_department="Essonne" AND lastdate_end >= date'2025-12-02'
         AND lastdate_end <= date'2028-01-01'
     """
-    # date - timedelta ≈ today.minusDays(lookbackDays)
+    # date - timedelta : la date, moins ce nombre de jours
     since = today - timedelta(days=lookback_days)
 
     # On échappe \ et " pour éviter une « injection ODSQL » si le nom de
-    # département contenait un guillemet (≈ requête paramétrée en JDBC).
+    # département contenait un guillemet.
     escaped = department.replace("\\", "\\\\").replace('"', '\\"')
 
     return (
@@ -104,7 +104,7 @@ class ApiAgendaEventSource(AgendaEventSource):
         """Implémente l'interface : enregistrements bruts → ``AgendaEvent``.
 
         Les PARENTHÈSES ``( ... for ... in ... )`` forment une *expression
-        génératrice* (≈ ``xs.stream().map(f)`` sans opération terminale) :
+        génératrice* :
           - au moment du ``return``, rien n'est calculé : aucun appel HTTP,
             aucun ``AgendaEvent`` créé. On renvoie un itérateur « prêt » ;
           - chaque ``AgendaEvent`` est créé seulement quand l'appelant demande
@@ -139,8 +139,6 @@ class ApiAgendaEventSource(AgendaEventSource):
             prochain ``yield``, renvoie la valeur, puis se met en pause.
           - Une nouvelle page HTTP n'est donc demandée que quand la précédente
             a été consommée.
-        ≈ un ``Stream`` Java alimenté page par page (comme parcourir des
-        ``Slice`` Spring Data).
         """
         # Le filtre est calculé une seule fois pour toute la pagination, pour
         # que toutes les pages utilisent la même fenêtre de dates.

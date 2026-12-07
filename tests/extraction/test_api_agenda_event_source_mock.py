@@ -1,8 +1,5 @@
 """Tests UNITAIRES de ``ApiAgendaEventSource`` contre un FAUX endpoint HTTP.
 
->>> Équivalent Spring : ``MockRestServiceServer`` (ou WireMock) + des réponses
->>> JSON chargées depuis ``src/test/resources``.
-
 Le client utilise une VRAIE ``requests.Session``. C'est la librairie
 ``responses`` qui intercepte la requête au dernier moment, juste avant qu'elle
 parte sur le réseau, et renvoie la réponse préparée par le test. Tout le chemin
@@ -45,7 +42,7 @@ from puls_events.model import CodedLabel, GeoPoint, Registration, Timing
 
 # --- Données attendues -------------------------------------------------------
 
-TODAY = date(2026, 12, 2)  # date du jour figée (≈ Clock.fixed)
+TODAY = date(2026, 12, 2)  # date du jour figée : les résultats ne dépendent pas du jour du test
 PAGE_SIZE = 2  # petite taille de page pour forcer la pagination avec peu d'événements
 
 # Le filtre écrit en toutes lettres (et non recalculé avec build_where) : le
@@ -62,17 +59,15 @@ EXPECTED_WHERE = (
 # =============================================================================
 
 
-# Fixture avec ``yield`` : le code avant ``yield`` est le setup (≈ @BeforeEach),
-# la valeur produite est injectée dans le test, le code après est le teardown
-# (≈ @AfterEach). Ici le ``with`` joue le rôle du teardown.
+# Fixture avec ``yield`` : le code avant ``yield`` s'exécute avant le test
+# (préparation), la valeur produite est injectée dans le test, le code après
+# s'exécute à la fin du test (nettoyage). Ici, la fin du ``with`` fait le nettoyage.
 @pytest.fixture
 def mocked_api() -> Iterator[responses.RequestsMock]:
     """Active le faux serveur HTTP pendant la durée d'un test.
 
-    ≈ ``MockRestServiceServer.bindTo(restTemplate).build()``
-
-    ``assert_all_requests_are_fired=True`` ≈ ``server.verify()`` : à la fin du
-    test, ça échoue si une réponse enregistrée n'a jamais été demandée.
+    ``assert_all_requests_are_fired=True`` : à la fin du test, ça échoue si
+    une réponse enregistrée n'a jamais été demandée.
     Une requête NON prévue lève immédiatement ``requests.ConnectionError`` :
     un appel HTTP en trop fait donc échouer le test.
     """
@@ -88,9 +83,6 @@ def client() -> ApiAgendaEventSource:
 
 def register_page(api: responses.RequestsMock, payload: dict, offset: int) -> None:
     """Enregistre la réponse renvoyée pour la page commençant à ``offset``.
-
-    ≈ ``server.expect(requestTo(...)).andExpect(queryParam(...))
-    .andRespond(withSuccess(json, APPLICATION_JSON))``
 
     ``query_param_matcher`` exige que la query string contienne EXACTEMENT ces
     paramètres. Si le client envoyait un mauvais filtre, un mauvais tri ou un
@@ -137,7 +129,7 @@ def test_build_where_uses_department_and_date_window():
 
 def test_build_where_handles_leap_year_lookback():
     # 365 jours avant le 1er mars 2024 (année bissextile) = 2 mars 2023
-    # ``in`` sur des chaînes ≈ String.contains
+    # ``in`` sur des chaînes : vrai si le texte contient ce morceau
     assert "date'2023-03-02'" in build_where("Essonne", today=date(2024, 3, 1))
 
 
@@ -154,8 +146,8 @@ def test_build_where_escapes_double_quotes():
 
 def test_client_implements_interface():
     assert isabstract(AgendaEventSource)  # la « interface » est bien abstraite
-    assert issubclass(ApiAgendaEventSource, AgendaEventSource)  # ≈ implements
-    # Instancier une ABC est impossible ≈ « cannot instantiate interface »
+    assert issubclass(ApiAgendaEventSource, AgendaEventSource)  # hérite de l'interface
+    # Instancier une classe abstraite (ABC) est impossible : TypeError
     with pytest.raises(TypeError):
         AgendaEventSource()  # type: ignore[abstract]
 
@@ -185,7 +177,7 @@ def test_fetch_events_maps_fixture_json_to_model(mocked_api, client, load_json_f
     register_page(mocked_api, load_json_fixture("openagenda/page_1.json"), offset=0)
     register_page(mocked_api, load_json_fixture("openagenda/page_2.json"), offset=2)
 
-    # Range les événements par uid (≈ Collectors.toMap(uid, e -> e)).
+    # Range les événements dans un dictionnaire, avec l'uid comme clé.
     events = {}
     for event in client.fetch_events():
         events[event.uid] = event
@@ -289,7 +281,7 @@ def test_fetch_events_is_lazy(mocked_api, client, load_json_fixture):
     iterator = client.fetch_events()
     assert len(mocked_api.calls) == 0  # l'appel seul n'a rien téléchargé
 
-    next(iterator)  # ≈ iterator.next() : demande le 1er événement
+    next(iterator)  # ``next`` demande l'élément suivant : ici le 1er événement
     assert len(mocked_api.calls) == 1  # 1re page téléchargée (2 événements)
 
     next(iterator)  # 2e événement : il est déjà dans la 1re page
@@ -309,7 +301,7 @@ def test_fetch_events_raises_on_http_error(mocked_api, client):
     # requests qui lève l'erreur.
     mocked_api.get(BASE_URL, status=503)
 
-    # ≈ assertThrows(HttpServerErrorException.class, ...)
+    # ``pytest.raises`` : le test réussit seulement si cette erreur est levée.
     with pytest.raises(requests.HTTPError, match="503"):
         list(client.fetch_events())
 
