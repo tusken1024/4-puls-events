@@ -10,6 +10,10 @@ Le LLM ne cherche rien lui-même : il lit les événements qu'on lui fournit,
 garde ceux qui répondent vraiment à la question et rédige une réponse en
 français. Les consignes lui interdisent d'inventer des événements.
 
+``ask`` renvoie un ``ChatbotAnswer`` : le texte du LLM et la liste des
+événements qu'il a reçus (les « sources »). Ce format structuré convient à la
+ligne de commande comme à une future API REST (conversion directe en JSON).
+
 Volontairement simple pour l'instant :
   - pas d'historique de conversation : chaque question est traitée seule ;
   - pas de gestion de date : le LLM ne connaît pas la date du jour.
@@ -19,7 +23,7 @@ from __future__ import annotations
 
 from langchain_core.language_models import BaseChatModel
 
-from puls_events.model import SearchResult
+from puls_events.model import AnswerSource, ChatbotAnswer, SearchResult
 from puls_events.service.search_service import SearchService
 
 PROMPT_TEMPLATE = """Tu es l'assistant de Puls-Events. Tu recommandes des événements culturels en Essonne.
@@ -50,7 +54,7 @@ class ChatbotService:
         self._search_service = search_service
         self._chat_model = chat_model
 
-    def ask(self, question: str) -> str:
+    def ask(self, question: str) -> ChatbotAnswer:
         """Cherche les événements liés à la question, puis demande au LLM de rédiger la réponse."""
         if not question.strip():
             raise ValueError("La question ne doit pas être vide")
@@ -58,7 +62,7 @@ class ChatbotService:
         # 1. Retrieval : les chunks les plus proches de la question.
         search_results = self._search_service.search(question)
         if not search_results:
-            return NO_EVENT_ANSWER
+            return ChatbotAnswer(answer=NO_EVENT_ANSWER, sources=[])
 
         # 2. Augmented : le prompt contient les consignes, les chunks et la question.
         prompt = build_prompt(question, search_results)
@@ -67,7 +71,7 @@ class ChatbotService:
         # transforme en message « humain ») et renvoie un ``AIMessage``, dont
         # ``content`` est le texte rédigé par le LLM.
         response = self._chat_model.invoke(prompt)
-        return response.content
+        return ChatbotAnswer(answer=response.content, sources=build_sources(search_results))
 
 
 def build_prompt(question: str, search_results: list[SearchResult]) -> str:
@@ -91,3 +95,19 @@ def build_context(search_results: list[SearchResult]) -> str:
             block += f"\nLien : {url}"
         blocks.append(block)
     return "\n---\n".join(blocks)
+
+
+def build_sources(search_results: list[SearchResult]) -> list[AnswerSource]:
+    """Une source par événement, dans l'ordre de la recherche.
+
+    Un long événement est découpé en plusieurs chunks : s'il en ressort
+    plusieurs, seul le premier (le plus proche de la question) est gardé.
+    """
+    sources = []
+    seen_event_uids = set()
+    for result in search_results:
+        if result.chunk.event_uid in seen_event_uids:
+            continue
+        seen_event_uids.add(result.chunk.event_uid)
+        sources.append(AnswerSource.from_search_result(result))
+    return sources

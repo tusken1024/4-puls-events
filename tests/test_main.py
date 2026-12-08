@@ -8,9 +8,11 @@ résultat.
 import json
 
 import pytest
+import uvicorn
+from fastapi import FastAPI
 
 from puls_events import config, main
-from puls_events.model import Chunk, SearchResult
+from puls_events.model import AnswerSource, ChatbotAnswer, Chunk, SearchResult
 from puls_events.service import IndexingReport
 
 
@@ -87,7 +89,15 @@ class FakeChatbotService:
 
     def ask(self, question):
         self.questions.append(question)
-        return f"Réponse à : {question}"
+        source = AnswerSource(
+            event_uid="jazz",
+            title="Soirée jazz",
+            city="Brunoy",
+            daterange="samedi 13 juin",
+            url="https://openagenda.com/jazz",
+            score=0.83,
+        )
+        return ChatbotAnswer(answer=f"Réponse à : {question}", sources=[source])
 
 
 def test_ask_command(monkeypatch, capsys):
@@ -101,7 +111,30 @@ def test_ask_command(monkeypatch, capsys):
     main.main(["ask", "un concert ?"])
 
     assert chatbot.questions == ["un concert ?"]
-    assert "Puls Events : Réponse à : un concert ?" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "Puls Events : Réponse à : un concert ?" in out
+    assert "- Soirée jazz — samedi 13 juin — https://openagenda.com/jazz" in out
+
+
+def test_serve_command_starts_uvicorn_with_the_app(monkeypatch):
+    def fake_create_chatbot_service(settings):
+        return FakeChatbotService()
+
+    # Faux uvicorn.run : note ses arguments au lieu de démarrer un serveur.
+    calls = []
+
+    def fake_run(app, host, port):
+        calls.append((app, host, port))
+
+    monkeypatch.setattr(config, "create_chatbot_service", fake_create_chatbot_service)
+    monkeypatch.setattr(uvicorn, "run", fake_run)
+
+    main.main(["serve", "--port", "9000"])
+
+    assert len(calls) == 1
+    app, host, port = calls[0]
+    assert isinstance(app, FastAPI)
+    assert (host, port) == ("127.0.0.1", 9000)
 
 
 def test_unknown_command_exits():

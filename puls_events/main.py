@@ -1,9 +1,10 @@
-"""Point d'entrée en ligne de commande, avec quatre commandes.
+"""Point d'entrée en ligne de commande, avec cinq commandes.
 
     uv run 4-puls-events export [fichier]   API → fichier JSON (pour EVENTS_SOURCE=file)
     uv run 4-puls-events index              source → chunks → vecteurs → base
     uv run 4-puls-events search "question"  recherche dans la base (chunks bruts)
     uv run 4-puls-events ask "question"     réponse du chatbot à une question
+    uv run 4-puls-events serve              démarre l'API REST (http://127.0.0.1:8000/docs)
 
 ``argparse`` (bibliothèque standard) analyse les arguments de la ligne de
 commande et génère l'aide (``--help``) automatiquement.
@@ -15,7 +16,9 @@ import argparse
 import json
 from pathlib import Path
 
-from puls_events import config
+import uvicorn
+
+from puls_events import api, config
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -39,6 +42,11 @@ def main(argv: list[str] | None = None) -> None:
     ask = commands.add_parser("ask", help="pose une question au chatbot")
     ask.add_argument("question")
 
+    # serve
+    serve = commands.add_parser("serve", help="démarre l'API REST du chatbot")
+    serve.add_argument("--host", default="127.0.0.1", help="adresse d'écoute (0.0.0.0 pour un conteneur)")
+    serve.add_argument("--port", type=int, default=8000)
+
     args = parser.parse_args(argv)
     settings = config.Settings.from_env()
 
@@ -58,8 +66,17 @@ def main(argv: list[str] | None = None) -> None:
                 print(f"       {meta.get('url')}")
         case "ask":
             chatbot_service = config.create_chatbot_service(settings)
-            answer = chatbot_service.ask(args.question)
-            print(f"\nPuls Events : {answer}")
+            chatbot_answer = chatbot_service.ask(args.question)
+            print(f"\nPuls Events : {chatbot_answer.answer}")
+            if chatbot_answer.sources:
+                print("\nSources :")
+                for source in chatbot_answer.sources:
+                    print(f"  - {source.title} — {source.daterange} — {source.url}")
+        case "serve":
+            app = api.create_app(config.create_chatbot_service(settings))
+            # uvicorn = le serveur HTTP qui exécute l'application FastAPI.
+            # Bloque jusqu'à l'arrêt (Ctrl+C).
+            uvicorn.run(app, host=args.host, port=args.port)
 
 
 def _export(settings: config.Settings, path: Path) -> None:

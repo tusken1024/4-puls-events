@@ -7,10 +7,13 @@ fausse base vectorielle (voir ``tests/fakes.py``) : on choisit à l'avance les
 Le test avec un vrai LLM est dans ``test_chatbot_service_integration.py``.
 """
 
+import dataclasses
+import json
+
 import pytest
 
 from puls_events.chunking import RecursiveTextChunker
-from puls_events.model import AgendaEvent, Chunk, SearchResult
+from puls_events.model import AgendaEvent, AnswerSource, ChatbotAnswer, Chunk, SearchResult
 from puls_events.service import ChatbotService, IndexingService, SearchService
 from puls_events.service.chatbot_service import NO_EVENT_ANSWER
 from puls_events.storage import FaissVectorStore
@@ -50,9 +53,60 @@ def create_chatbot(
 def test_ask_returns_llm_answer():
     chatbot, _, _ = create_chatbot([JAZZ], responses=["Allez à la soirée jazz de Brunoy !"])
 
-    answer = chatbot.ask("Un concert de jazz ?")
+    chatbot_answer = chatbot.ask("Un concert de jazz ?")
 
-    assert answer == "Allez à la soirée jazz de Brunoy !"
+    assert chatbot_answer.answer == "Allez à la soirée jazz de Brunoy !"
+
+
+def test_ask_returns_found_events_as_sources_in_search_order():
+    chatbot, _, _ = create_chatbot([JAZZ, BIG_BAND], responses=["..."])
+
+    chatbot_answer = chatbot.ask("Un concert de jazz ?")
+
+    assert chatbot_answer.sources == [
+        AnswerSource(
+            event_uid="jazz",
+            title="Soirée jazz manouche",
+            city=None,
+            daterange=None,
+            url="https://openagenda.com/jazz",
+            score=0.83,
+        ),
+        AnswerSource(
+            event_uid="bigband",
+            title="Big Band de l'Essonne",
+            city=None,
+            daterange=None,
+            url=None,  # pas d'URL dans les métadonnées
+            score=0.78,
+        ),
+    ]
+
+
+def test_several_chunks_of_one_event_give_one_source():
+    # Deuxième chunk du même événement JAZZ, moins proche de la question.
+    jazz_second_chunk = SearchResult(
+        Chunk(id="jazz-1", event_uid="jazz", text="Suite de la description", metadata=JAZZ.chunk.metadata),
+        score=0.70,
+    )
+    chatbot, _, _ = create_chatbot([JAZZ, BIG_BAND, jazz_second_chunk], responses=["..."])
+
+    chatbot_answer = chatbot.ask("Un concert de jazz ?")
+
+    event_uids = [source.event_uid for source in chatbot_answer.sources]
+    assert event_uids == ["jazz", "bigband"]
+    assert chatbot_answer.sources[0].score == 0.83  # le chunk le plus proche est gardé
+
+
+def test_answer_converts_to_json():
+    # Ce que renverrait une API REST : dataclasses.asdict, puis json.dumps.
+    chatbot, _, _ = create_chatbot([JAZZ], responses=["Allez à Brunoy !"])
+
+    chatbot_answer = chatbot.ask("Un concert de jazz ?")
+    data = json.loads(json.dumps(dataclasses.asdict(chatbot_answer)))
+
+    assert data["answer"] == "Allez à Brunoy !"
+    assert data["sources"][0]["url"] == "https://openagenda.com/jazz"
 
 
 def test_ask_searches_the_question_in_the_vector_store():
@@ -100,17 +154,17 @@ def test_prompt_adds_event_url_when_present():
 def test_no_event_found_returns_fixed_answer_without_calling_llm():
     chatbot, _, chat_model = create_chatbot([], responses=["..."])
 
-    answer = chatbot.ask("Un concert de jazz ?")
+    chatbot_answer = chatbot.ask("Un concert de jazz ?")
 
-    assert answer == NO_EVENT_ANSWER
+    assert chatbot_answer == ChatbotAnswer(answer=NO_EVENT_ANSWER, sources=[])
     assert chat_model.prompts == []  # le LLM n'a pas été appelé
 
 
 def test_each_question_is_answered_without_memory():
     chatbot, store, chat_model = create_chatbot([JAZZ], responses=["réponse 1", "réponse 2"])
 
-    assert chatbot.ask("question 1") == "réponse 1"
-    assert chatbot.ask("question 2") == "réponse 2"
+    assert chatbot.ask("question 1").answer == "réponse 1"
+    assert chatbot.ask("question 2").answer == "réponse 2"
 
     # Une recherche par question, et le 2e prompt ne contient pas la 1re question.
     assert len(store.search_calls) == 2
@@ -145,7 +199,8 @@ def test_index_then_ask_end_to_end_with_faiss():
     chat_model = FakeRecordingChatModel(responses=["Le concert de jazz à Évry."])
     chatbot = ChatbotService(SearchService(embedder, store), chat_model)
 
-    answer = chatbot.ask("un concert de jazz ?")
+    chatbot_answer = chatbot.ask("un concert de jazz ?")
 
-    assert answer == "Le concert de jazz à Évry."
+    assert chatbot_answer.answer == "Le concert de jazz à Évry."
+    assert chatbot_answer.sources[0].title == "Concert de jazz"
     assert "Événement 1 :\nTitre : Concert de jazz" in chat_model.prompts[0]

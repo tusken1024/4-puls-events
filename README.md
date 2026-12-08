@@ -5,8 +5,8 @@ s'appuyant sur les données **Open Agenda**. RAG = *Retrieval-Augmented
 Generation* : on retrouve d'abord les événements pertinents dans une base
 vectorielle, puis un LLM rédige la réponse à partir de ces événements.
 
-> **État actuel** : l'indexation, la recherche sémantique et le chatbot RAG
-> (`ask`) sont en place. Le chatbot ne gère pas encore la date du jour ni
+> **État actuel** : l'indexation, la recherche sémantique, le chatbot RAG
+> (`ask`) et son API REST (`serve`, §11) sont en place. Le chatbot ne gère pas encore la date du jour ni
 > l'historique de conversation (voir §10).
 
 Ce README est écrit pour un·e développeur·se **Java / Spring Boot** qui découvre
@@ -72,6 +72,12 @@ uv run 4-puls-events search "un concert de jazz ce week-end ?"
 uv run 4-puls-events ask "Je cherche un concert pour ce week-end en Essonne"
 ```
 
+```bash
+uv run 4-puls-events serve
+```
+
+Puis ouvrir http://127.0.0.1:8000/docs pour tester l'API dans le navigateur.
+
 | Commande | Rôle | Équivalent Maven / Spring |
 |---|---|---|
 | `uv sync` | crée `.venv/` et installe les dépendances du lockfile | `mvn dependency:resolve` |
@@ -81,7 +87,8 @@ uv run 4-puls-events ask "Je cherche un concert pour ce week-end en Essonne"
 | `uv run 4-puls-events export` | API → `data/events.json` | — |
 | `uv run 4-puls-events index` | source → chunks → vecteurs → base | un `CommandLineRunner` |
 | `uv run 4-puls-events search "…"` | recherche sémantique (chunks bruts) | — |
-| `uv run 4-puls-events ask "…"` | recherche les événements proches, puis le LLM rédige la réponse (RAG) | — |
+| `uv run 4-puls-events ask "…"` | recherche les événements proches, puis le LLM rédige la réponse (RAG) ; affiche la réponse et ses sources | — |
+| `uv run 4-puls-events serve` | démarre l'API REST sur http://127.0.0.1:8000 (`--host`, `--port`) | `mvn spring-boot:run` |
 | `docker compose up -d` | PostgreSQL + pgvector | idem |
 
 ---
@@ -112,6 +119,7 @@ du dessous.
 
 ```
                       main.py  (ligne de commande ≈ CommandLineRunner)
+                         │   └─ serve ─► api.py → ChatbotController   ← couche CONTROLLER (≈ @RestController)
                          │
                       config.py  (choisit les implémentations ≈ @Configuration)
                          │
@@ -139,15 +147,19 @@ du dessous.
               ├─ FaissVectorStore           (fichiers locaux)
               └─ PostgresVectorStore        (PostgreSQL + pgvector)
 
-   model/ : AgendaEvent, Chunk, SearchResult — utilisés par toutes les couches
+   model/ : AgendaEvent, Chunk, SearchResult, ChatbotAnswer — utilisés par toutes les couches
 ```
 
 ```
 puls_events/                                    ≈ com.example.pulsevents
 ├── main.py                                     ≈ CommandLineRunner
 ├── config.py                                   ≈ @Configuration + @ConfigurationProperties
+├── api.py                                      create_app : application FastAPI
+├── controller/
+│   └── chatbot_controller.py                   ChatbotController (POST /ask), AskRequest
 ├── model/
 │   ├── agenda_event.py                         AgendaEvent (+ GeoPoint, Timing, CodedLabel, Registration)
+│   ├── chatbot_answer.py                       ChatbotAnswer, AnswerSource
 │   ├── chunk.py                                Chunk
 │   └── search_result.py                        SearchResult
 ├── extraction/
@@ -250,6 +262,10 @@ les plus proches, avec un score de similarité cosinus (1 = identique).
   deviennent des tuples.
 - `Chunk` (≈ `Document` de Spring AI) : `id`, `event_uid`, `text`, `metadata`.
 - `SearchResult` : un `Chunk` + son `score`.
+- `ChatbotAnswer` : la réponse du chatbot, `answer` (texte du LLM) + `sources`
+  (liste d'`AnswerSource` : `event_uid`, `title`, `city`, `daterange`, `url`,
+  `score`). ≈ le DTO de réponse d'un `@RestController`, que Jackson
+  sérialiserait en JSON.
 
 ---
 
@@ -466,7 +482,9 @@ question
    │
    ├─2─► build_prompt(question, résultats)     Augmented  : consignes + événements + question
    │
-   └─3─► chat_model.invoke(prompt)             Generation : le LLM rédige la réponse
+   ├─3─► chat_model.invoke(prompt)             Generation : le LLM rédige la réponse
+   │
+   └───► ChatbotAnswer(answer, sources)        réponse structurée (texte + événements)
 ```
 
 **Pourquoi un LLM, si la recherche trouve déjà les événements ?** La recherche
@@ -489,8 +507,36 @@ le LLM est le collègue qui lit les résultats et vous répond en une phrase.
 - **Les événements** sont numérotés (`Événement 1 :`, `Événement 2 :`…) et
   séparés par `---`. Le texte d'un chunk contient déjà titre, dates et lieu ;
   on ajoute le lien (`Lien : …`), qui n'est que dans les métadonnées.
-- **Aucun événement trouvé** (base vide) → réponse fixe `NO_EVENT_ANSWER`, sans
-  appeler le LLM.
+- **Réponse structurée** : `ask` renvoie un `ChatbotAnswer`, pas une simple
+  chaîne. `answer` est le texte du LLM ; `sources` liste les événements fournis
+  au LLM, dans l'ordre de la recherche, **un seul par événement** (si plusieurs
+  chunks d'un même événement sont trouvés, on garde le plus proche). Un client
+  (ligne de commande aujourd'hui, API REST demain) affiche ainsi titre, dates
+  et lien sans analyser le texte libre du LLM. Pour une API, la conversion en
+  JSON est directe :
+
+  ```python
+  json.dumps(dataclasses.asdict(chatbot_service.ask(question)), ensure_ascii=False)
+  ```
+
+  ```json
+  {
+    "answer": "Je vous propose la Soirée jazz manouche, samedi 13 juin à Brunoy…",
+    "sources": [
+      {"event_uid": "jazz", "title": "Soirée jazz manouche", "city": "Brunoy",
+       "daterange": "samedi 13 juin, 20h30", "url": "https://openagenda.com/jazz", "score": 0.83}
+    ]
+  }
+  ```
+
+  `dataclasses.asdict` (≈ `ObjectMapper.convertValue(obj, Map.class)`)
+  convertit aussi les dataclasses imbriquées. Avec FastAPI, une dataclass
+  renvoyée par un endpoint est sérialisée automatiquement (≈ Jackson dans
+  Spring MVC).
+- **Limite des sources** : ce sont les événements *fournis* au LLM, pas
+  forcément ceux qu'il a retenus (il peut en écarter un hors sujet).
+- **Aucun événement trouvé** (base vide) → `ChatbotAnswer(NO_EVENT_ANSWER, [])`,
+  sans appeler le LLM.
 - **Question vide** → `ValueError`, sans recherche ni appel au LLM.
 - **Un seul message** est envoyé : `invoke(prompt)` accepte un simple texte
   (LangChain en fait un message « humain ») et renvoie un `AIMessage` ;
@@ -519,7 +565,72 @@ Le modèle de chat est choisi par `LLM` ; tous sont des `BaseChatModel` LangChai
 
 ---
 
-## 11. Tests
+## 11. Couche CONTROLLER — API REST (`controller/`, `api.py`)
+
+Le chatbot est exposé en HTTP avec [FastAPI](https://fastapi.tiangolo.com/)
+(≈ Spring MVC) et servi par **uvicorn** (≈ Tomcat embarqué).
+
+```bash
+uv run 4-puls-events serve                          # http://127.0.0.1:8000
+uv run 4-puls-events serve --host 0.0.0.0 --port 9000
+```
+
+| Méthode | Chemin | Rôle |
+|---|---|---|
+| `POST` | `/ask` | pose une question, renvoie `ChatbotAnswer` en JSON |
+| `GET` | `/health` | `{"status": "ok"}` : le serveur répond |
+| `GET` | `/docs` | documentation interactive générée (≈ springdoc / Swagger UI) |
+
+```bash
+curl -X POST http://127.0.0.1:8000/ask \
+     -H "Content-Type: application/json" \
+     -d '{"question": "Un concert de jazz ce week-end ?"}'
+```
+
+```json
+{
+  "answer": "Je vous propose la Soirée jazz manouche, samedi 13 juin à Brunoy…",
+  "sources": [
+    {"event_uid": "jazz", "title": "Soirée jazz manouche", "city": "Brunoy",
+     "daterange": "samedi 13 juin, 20h30", "url": "https://openagenda.com/jazz", "score": 0.83}
+  ]
+}
+```
+
+| Python (FastAPI) | Java (Spring MVC) |
+|---|---|
+| `ChatbotController` + `APIRouter` | `@RestController` |
+| `router.add_api_route("/ask", self.ask, methods=["POST"])` | `@PostMapping("/ask")` |
+| `AskRequest(BaseModel)` (Pydantic) | DTO de requête + `@Valid` |
+| `Field(min_length=1)` | `@NotEmpty` / `@Size(min = 1)` |
+| `response_model=ChatbotAnswer` | type de retour sérialisé par Jackson |
+| `HTTPException(status_code=400)` | `ResponseStatusException(HttpStatus.BAD_REQUEST)` |
+| `create_app(chatbot_service)` | contexte Spring : enregistre les contrôleurs |
+| `TestClient(app)` | `MockMvc` / `@WebMvcTest` |
+
+- **Le contrôleur ne fait que traduire** HTTP ↔ service : aucune logique
+  métier, comme un `@RestController` bien conçu.
+- **Codes d'erreur** : corps invalide (champ manquant, vide, mauvais type) →
+  `422`, renvoyé par FastAPI **avant** d'appeler le contrôleur ; question faite
+  uniquement d'espaces → `400` (refusée par le service). Une panne du LLM
+  donne une `500`.
+- **Injection** : `create_app` reçoit le `ChatbotService` déjà assemblé par
+  `config.create_chatbot_service`. Les tests passent un chatbot construit avec
+  des faux, sans LLM ni base réelle.
+
+> **Approche Python — `def` plutôt que `async def`**
+>
+> FastAPI accepte des méthodes `async def` (asynchrones, ≈ Spring WebFlux) et
+> des méthodes `def` classiques. `ChatbotService.ask` est **bloquant** (il
+> attend la réponse du LLM pendant plusieurs secondes) : la méthode du
+> contrôleur est donc un `def`. FastAPI l'exécute dans un **pool de threads**
+> (≈ Spring MVC, un thread par requête), et le serveur continue de répondre aux
+> autres requêtes. Un `async def` qui appellerait ce code bloquant figerait
+> tout le serveur pendant l'attente.
+
+---
+
+## 12. Tests
 
 | pytest | JUnit 5 / Spring |
 |---|---|
@@ -545,6 +656,7 @@ Les tests reprennent l'arborescence du code (comme `src/test/java`) :
 | modèle | `model/test_agenda_event.py` | mapping de chaque type de champ, valeurs vides, immutabilité |
 | | `model/test_chunk.py` | champs, `metadata` vide par défaut et NON partagé entre deux chunks, égalité, immutabilité |
 | | `model/test_search_result.py` | champs, égalité, immutabilité |
+| | `model/test_chatbot_answer.py` | source construite depuis les métadonnées du chunk, métadonnée absente → `None`, conversion JSON, immutabilité |
 | extraction | `extraction/test_api_agenda_event_source_mock.py` | filtre ODSQL, pagination et ses cas limites, lecture paresseuse, erreurs, contre un faux endpoint HTTP (`responses`) qui renvoie les fichiers JSON de `tests/fixtures/openagenda/` |
 | | `extraction/test_api_agenda_event_source_integration.py` | 1 test d'intégration sur la vraie API |
 | | `extraction/test_file_agenda_event_source.py` | les deux formats de fichier, fichier absent |
@@ -559,10 +671,11 @@ Les tests reprennent l'arborescence du code (comme `src/test/java`) :
 | | `storage/test_postgres_vector_store.py` | SQL et paramètres envoyés, avec une fausse connexion |
 | service | `service/test_indexing_service.py` | orchestration, vidage, lots, source vide (tout en faux) |
 | | `service/test_search_service.py` | délégation ; + un scénario complet index → recherche avec FAISS en mémoire |
-| | `service/test_chatbot_service.py` | faux LLM (`FakeRecordingChatModel`) + vrai `SearchService` sur fausse base : le prompt contient consignes, événements numérotés, liens et question ; aucun événement → réponse fixe sans LLM ; pas de mémoire entre deux questions ; question vide refusée ; scénario complet indexation FAISS → réponse |
+| | `service/test_chatbot_service.py` | faux LLM (`FakeRecordingChatModel`) + vrai `SearchService` sur fausse base : le prompt contient consignes, événements numérotés, liens et question ; `ChatbotAnswer` avec texte et sources (ordre de recherche, un seul par événement, convertible en JSON) ; aucun événement → réponse fixe sans LLM ; pas de mémoire entre deux questions ; question vide refusée ; scénario complet indexation FAISS → réponse |
 | | `service/test_chatbot_service_integration.py` | 2 tests d'intégration, Ollama (qwen2.5:7b) et Thaura (ignoré sans `THAURA_API_KEY`) : recherche simulée renvoyant un événement inventé à Brunoy, le vrai LLM répond « Brunoy » en lisant le prompt |
 | config | `test_config.py` | bon paramètre → bonne implémentation (embedder, base, LLM dont Thaura via `ChatOpenAI`) ; config invalide ou clé absente → erreur |
-| CLI | `test_main.py` | commandes `index`, `search`, `export`, `ask` |
+| controller | `controller/test_chatbot_controller.py` | API REST avec `TestClient` et un chatbot assemblé avec des faux : `POST /ask` → JSON texte + sources ; aucun événement → réponse fixe ; corps invalide → `422` sans appel au LLM ; question vide d'espaces → `400` ; `GET /health` ; schéma OpenAPI |
+| CLI | `test_main.py` | commandes `index`, `search`, `export`, `ask` (réponse + liste des sources), `serve` (uvicorn démarré avec l'application, faux `uvicorn.run`) |
 
 ### Tests de contrat du stockage
 
@@ -602,7 +715,7 @@ Tests d'intégration (`uv run pytest -m integration -v`) :
 
 ---
 
-## 12. Antisèche Python pour dev Java
+## 13. Antisèche Python pour dev Java
 
 | Python | Java |
 |---|---|
@@ -614,6 +727,7 @@ Tests d'intégration (`uv run pytest -m integration -v`) :
 | `MAJUSCULES = ...` au niveau module | `static final` (convention) |
 | `@classmethod` | méthode `static` qui reçoit la classe |
 | `@property` | getter appelé comme un champ (`status.fr`) |
+| `@app.get("/health")` sur une fonction | décorateur : enregistre la fonction (≈ `@GetMapping`, mais exécuté à la définition) |
 | type hints `x: int`, `-> str` | types, mais **non vérifiés à l'exécution** (PyCharm / mypy les vérifient) |
 | `str \| None` | `@Nullable String` / `Optional<String>` |
 | `dict[str, Any]` | `Map<String, Object>` |
@@ -635,7 +749,7 @@ Tests d'intégration (`uv run pytest -m integration -v`) :
 
 ---
 
-## 13. Prochaines étapes
+## 14. Prochaines étapes
 
 1. **Gérer les dates dans le chatbot** : date du jour dans le prompt,
    événements passés écartés.
@@ -644,4 +758,6 @@ Tests d'intégration (`uv run pytest -m integration -v`) :
    (fidélité au contexte, pertinence des événements retrouvés…).
 3. **Filtres extraits de la question** (ville, dates, âge) par le LLM avant la
    recherche, si l'évaluation montre des erreurs sur ces critères.
-4. **API FastAPI** (≈ `@RestController`) pour poser des questions.
+4. **Image Docker de l'application** : `Dockerfile` et service dans
+   `docker-compose.yml`, pour lancer l'API « clé en main »
+   (`serve --host 0.0.0.0`, supervision par `GET /health`).

@@ -6,12 +6,15 @@ aussi pour « ré-exporter » les classes, ce qui permet d'écrire ``from puls_e
 """
 
 from puls_events.model.agenda_event import AgendaEvent, CodedLabel, GeoPoint, Registration, Timing
+from puls_events.model.chatbot_answer import AnswerSource, ChatbotAnswer
 from puls_events.model.chunk import Chunk
 from puls_events.model.search_result import SearchResult
 
 # ``__all__`` = liste des noms publics du package (son « API »).
 __all__ = [
     "AgendaEvent",
+    "AnswerSource",
+    "ChatbotAnswer",
     "Chunk",
     "CodedLabel",
     "GeoPoint",

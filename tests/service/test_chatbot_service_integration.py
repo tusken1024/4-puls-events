@@ -69,9 +69,9 @@ def create_chatbot(settings: Settings) -> ChatbotService:
 def test_real_ollama_answers_from_found_events():
     chatbot = create_chatbot(Settings(llm="ollama", ollama_chat_model=CHAT_MODEL))
 
-    answer = chatbot.ask(QUESTION)
+    chatbot_answer = chatbot.ask(QUESTION)
 
-    assert "brunoy" in answer.lower()
+    assert "brunoy" in chatbot_answer.answer.lower()
 
 
 @pytest.mark.integration
@@ -79,6 +79,6 @@ def test_real_ollama_answers_from_found_events():
 def test_real_thaura_answers_from_found_events():
     chatbot = create_chatbot(Settings(llm="thaura", thaura_api_key=THAURA_API_KEY))
 
-    answer = chatbot.ask(QUESTION)
+    chatbot_answer = chatbot.ask(QUESTION)
 
-    assert "brunoy" in answer.lower()
+    assert "brunoy" in chatbot_answer.answer.lower()
