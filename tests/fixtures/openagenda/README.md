@@ -1,9 +1,7 @@
 # Fichiers JSON de test : réponses OpenDataSoft simulées
 
-≈ les fichiers `src/test/resources/__files/*.json` d'un projet Spring + WireMock.
-
 Ces deux fichiers sont les réponses que le **faux endpoint** renvoie dans
-`tests/test_openagenda_client_mock.py`. Ensemble, ils simulent une pagination
+`tests/extraction/test_api_agenda_event_source_mock.py`. Ensemble, ils simulent une pagination
 de 3 événements avec une taille de page de 2 :
 
 | Fichier | Requête simulée | Contenu |
