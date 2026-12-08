@@ -12,6 +12,6 @@ class EvaluationCase:
     id: str  # nom court et unique, ex. "jazz-massy"
     question: str
     reference_answer: str  # réponse rédigée par un humain
-    # uid des événements que la recherche devrait retrouver ;
-    # liste vide = aucun événement ne doit correspondre (question hors sujet…)
+    # uid des événements qui répondent à la question (annotation, recopiée
+    # dans le CSV pour la relecture) ; liste vide = question hors sujet…
     expected_event_uids: list[str]

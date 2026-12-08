@@ -11,7 +11,7 @@ import pytest
 
 from puls_events import config, main
 from puls_events.model import Chunk, SearchResult
-from puls_events.service import ChatbotAnswer, IndexingReport
+from puls_events.service import IndexingReport
 
 
 def test_index_command(monkeypatch, capsys):
@@ -85,10 +85,9 @@ class FakeChatbotService:
     def __init__(self):
         self.questions = []
 
-    def ask(self, question, k):
-        self.questions.append((question, k))
-        source = SearchResult(Chunk("1-0", "1", "...", {"title": "Concert", "url": "https://x"}), 0.81234)
-        return ChatbotAnswer(answer=f"Réponse à : {question}", sources=[source])
+    def ask(self, question):
+        self.questions.append(question)
+        return f"Réponse à : {question}"
 
 
 def test_ask_command(monkeypatch, capsys):
@@ -99,12 +98,10 @@ def test_ask_command(monkeypatch, capsys):
 
     monkeypatch.setattr(config, "create_chatbot_service", fake_create_chatbot_service)
 
-    main.main(["ask", "un concert ?", "-k", "3"])
+    main.main(["ask", "un concert ?"])
 
-    assert chatbot.questions == [("un concert ?", 3)]
-    output = capsys.readouterr().out
-    assert "Puls Events : Réponse à : un concert ?" in output
-    assert "0.812  Concert — https://x" in output
+    assert chatbot.questions == ["un concert ?"]
+    assert "Puls Events : Réponse à : un concert ?" in capsys.readouterr().out
 
 
 def test_unknown_command_exits():

@@ -41,7 +41,6 @@ def main(argv: list[str] | None = None) -> None:
     # ask
     ask = commands.add_parser("ask", help="pose une question au chatbot")
     ask.add_argument("question")
-    ask.add_argument("-k", type=int, default=5, help="nombre d'événements donnés au LLM")
 
     args = parser.parse_args(argv)
     settings = config.Settings.from_env()
@@ -62,13 +61,8 @@ def main(argv: list[str] | None = None) -> None:
                 print(f"       {meta.get('url')}")
         case "ask":
             chatbot_service = config.create_chatbot_service(settings)
-            chatbot_answer = chatbot_service.ask(args.question, k=args.k)
-            print(f"\nPuls Events : {chatbot_answer.answer}")
-            if chatbot_answer.sources:
-                print("\nSources :")
-                for result1 in chatbot_answer.sources:
-                    meta1 = result1.chunk.metadata
-                    print(f"  {result1.score:.3f}  {meta1.get('title')} — {meta1.get('url')}")
+            answer = chatbot_service.ask(args.question)
+            print(f"\nPuls Events : {answer}")
 
 
 def _export(settings: config.Settings, path: Path) -> None:

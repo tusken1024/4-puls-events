@@ -140,7 +140,7 @@ class RecordingChatModel(FakeListChatModel):
     prompts: list[str] = Field(default_factory=list)
 
     def _call(self, messages, *args, **kwargs):
-        # messages = liste des messages du prompt (système puis humain) :
+        # messages = liste des messages envoyés au LLM (ici, la seule question) :
         # on garde leur texte, mis bout à bout.
         texts = []
         for message in messages:

@@ -5,7 +5,6 @@ import pytest
 from tests.evaluation.metrics import (
     cosine_similarity,
     exact_match,
-    expected_event_found,
     normalize_text,
     semantic_similarity,
 )
@@ -56,12 +55,3 @@ def test_exact_match_ignores_case_accents_and_punctuation():
 def test_exact_match_rejects_different_words():
     assert not exact_match("Concert à Évry", "Concert à Massy")
 
-
-def test_expected_event_found():
-    assert expected_event_found(["1", "2"], ["9", "2"]) is True
-    assert expected_event_found(["1"], ["9"]) is False
-    assert expected_event_found(["1"], []) is False
-
-
-def test_expected_event_found_not_applicable_without_expected_events():
-    assert expected_event_found([], ["9"]) is None

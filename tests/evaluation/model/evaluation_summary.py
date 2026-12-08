@@ -12,6 +12,3 @@ class EvaluationSummary:
     case_count: int
     mean_similarity: float  # moyenne des similarités (0 à 1)
     exact_match_rate: float  # part des réponses identiques à la référence (0 à 1)
-    # Part des questions où un événement attendu est retrouvé, calculée sur les
-    # seules questions qui attendent un événement. None s'il n'y en a aucune.
-    retrieval_hit_rate: float | None

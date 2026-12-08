@@ -168,7 +168,7 @@ def create_chat_model(settings: Settings) -> BaseChatModel:
     """Le modèle de chat LangChain qui rédige les réponses.
 
     ``BaseChatModel`` est l'interface commune de LangChain : ``ChatMistralAI``
-    et ``ChatOllama`` s'utilisent de la même façon dans la chaîne du chatbot.
+    et ``ChatOllama`` s'utilisent de la même façon dans le chatbot.
     temperature=0 : réponses les plus stables possible (peu de « créativité »),
     ce qu'on veut pour des réponses factuelles et pour l'évaluation.
     Aucune des deux constructions ne fait d'appel réseau.
@@ -185,6 +185,4 @@ def create_chat_model(settings: Settings) -> BaseChatModel:
 
 
 def create_chatbot_service(settings: Settings) -> ChatbotService:
-    search_service = create_search_service(settings)
-    chat_model = create_chat_model(settings)
-    return ChatbotService(search_service=search_service, chat_model=chat_model)
+    return ChatbotService(chat_model=create_chat_model(settings))

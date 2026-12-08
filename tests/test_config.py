@@ -158,8 +158,8 @@ def test_chat_model_unknown():
         config.create_chat_model(Settings(llm="gpt"))
 
 
-def test_chatbot_service_is_assembled(tmp_path):
-    settings = Settings(embedder="ollama", llm="ollama", faiss_directory=tmp_path)
+def test_chatbot_service_is_assembled():
+    settings = Settings(llm="ollama")
 
     chatbot = config.create_chatbot_service(settings)
 

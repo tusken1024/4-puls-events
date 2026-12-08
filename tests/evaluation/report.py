@@ -19,9 +19,7 @@ CSV_COLUMNS = [
     "reponse_chatbot",
     "similarite",
     "correspondance_exacte",
-    "evenement_attendu_trouve",
     "evenements_attendus",
-    "evenements_sources",
     "classement_manuel",
 ]
 
@@ -29,31 +27,19 @@ CSV_COLUMNS = [
 def summarize(results: list[EvaluationResult]) -> EvaluationSummary:
     """Calcule les moyennes sur toutes les questions."""
     if not results:
-        return EvaluationSummary(case_count=0, mean_similarity=0.0, exact_match_rate=0.0, retrieval_hit_rate=None)
+        return EvaluationSummary(case_count=0, mean_similarity=0.0, exact_match_rate=0.0)
 
     similarity_total = 0.0
     exact_match_count = 0
-    retrieval_applicable = 0  # questions qui attendent au moins un événement
-    retrieval_hits = 0
     for result in results:
         similarity_total += result.similarity
         if result.exact_match:
             exact_match_count += 1
-        if result.expected_event_found is not None:
-            retrieval_applicable += 1
-            if result.expected_event_found:
-                retrieval_hits += 1
-
-    if retrieval_applicable > 0:
-        retrieval_hit_rate = retrieval_hits / retrieval_applicable
-    else:
-        retrieval_hit_rate = None
 
     return EvaluationSummary(
         case_count=len(results),
         mean_similarity=similarity_total / len(results),
         exact_match_rate=exact_match_count / len(results),
-        retrieval_hit_rate=retrieval_hit_rate,
     )
 
 
@@ -78,17 +64,13 @@ def write_csv(results: list[EvaluationResult], path: Path | str) -> None:
                     "reponse_chatbot": result.answer,
                     "similarite": f"{result.similarity:.3f}",
                     "correspondance_exacte": _yes_no(result.exact_match),
-                    "evenement_attendu_trouve": _yes_no(result.expected_event_found),
                     "evenements_attendus": " ".join(result.case.expected_event_uids),
-                    "evenements_sources": " ".join(result.source_event_uids),
                     "classement_manuel": "",  # à remplir par un humain
                 }
             )
 
 
-def _yes_no(value: bool | None) -> str:
-    if value is None:
-        return "non applicable"
+def _yes_no(value: bool) -> str:
     if value:
         return "oui"
     return "non"

@@ -12,7 +12,7 @@ from tests.evaluation.model.evaluation_case import EvaluationCase
 class EvaluationDataset:
     """Les questions de test et la date à laquelle leurs réponses sont valables."""
 
-    # « Ce week-end », « dimanche prochain »… dépendent du jour : le chatbot est
-    # évalué à cette date fixe, pour que les résultats soient reproductibles.
+    # « Ce week-end », « dimanche prochain »… dépendent du jour : les réponses
+    # de référence ont été rédigées pour cette date.
     reference_date: date
     cases: list[EvaluationCase]

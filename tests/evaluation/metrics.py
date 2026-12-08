@@ -1,16 +1,14 @@
 """Métriques de comparaison entre la réponse du chatbot et la réponse annotée.
 
 Une réponse est correcte si elle a le même SENS et les mêmes informations que
-la réponse annotée par un humain. Trois mesures automatiques, à compléter par
+la réponse annotée par un humain. Deux mesures automatiques, à compléter par
 un classement manuel (voir ``report.write_csv``) :
 
   - **similarité** : cosinus entre les vecteurs (embeddings) des deux réponses.
     Proche de 1 = même sens, même avec des mots différents ;
   - **correspondance exacte** (Exact Match) : mêmes mots, sans tenir compte des
     majuscules, des accents ni de la ponctuation. Très stricte : une réponse
-    rédigée librement par un LLM ne correspond presque jamais mot pour mot ;
-  - **événement retrouvé** : la recherche a-t-elle fourni au LLM au moins un
-    des événements attendus ? Mesure la partie « Retrieval » seule.
+    rédigée librement par un LLM ne correspond presque jamais mot pour mot.
 """
 
 from __future__ import annotations
@@ -64,15 +62,3 @@ def exact_match(answer: str, reference: str) -> bool:
     """Vrai si les deux textes sont identiques une fois normalisés."""
     return normalize_text(answer) == normalize_text(reference)
 
-
-def expected_event_found(expected_event_uids: list[str], source_event_uids: list[str]) -> bool | None:
-    """Vrai si au moins un événement attendu est parmi les sources.
-
-    None si la question n'attend aucun événement : la mesure ne s'applique pas.
-    """
-    if not expected_event_uids:
-        return None
-    for uid in expected_event_uids:
-        if uid in source_event_uids:
-            return True
-    return False
