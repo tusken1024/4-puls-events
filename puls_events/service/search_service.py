@@ -22,7 +22,6 @@ class SearchService:
 
     def search(self, question: str, k: int = DEFAULT_TOP_K) -> list[SearchResult]:
         """La question est vectorisée avec le MÊME modèle que les chunks, puis comparée."""
-        # strip() retire les espaces autour : "   " devient "", donc vide.
         if not question.strip():
             raise ValueError("la question est vide")
 

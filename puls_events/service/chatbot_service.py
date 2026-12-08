@@ -22,9 +22,6 @@ from langchain_core.language_models import BaseChatModel
 from puls_events.model import SearchResult
 from puls_events.service.search_service import SearchService
 
-# Modèle du prompt envoyé au LLM. ``{context}`` et ``{question}`` sont
-# remplacés par ``PROMPT_TEMPLATE.format(...)`` (≈ ``String.format`` en Java,
-# mais avec des noms au lieu de ``%s``).
 PROMPT_TEMPLATE = """Tu es l'assistant de Puls-Events. Tu recommandes des événements culturels en Essonne.
 
 Consignes :
@@ -50,11 +47,7 @@ class ChatbotService:
     """Répond à une question en s'appuyant sur les événements trouvés par la recherche."""
 
     def __init__(self, search_service: SearchService, chat_model: BaseChatModel) -> None:
-        # Deux dépendances injectées par le constructeur, comme un @Service
-        # Spring qui reçoit un autre @Service et un ChatModel Spring AI.
         self._search_service = search_service
-        # ``BaseChatModel`` : interface commune des modèles de chat LangChain,
-        # implémentée par ``ChatMistralAI``, ``ChatOllama`` et ``ChatOpenAI``.
         self._chat_model = chat_model
 
     def ask(self, question: str) -> str:
@@ -87,12 +80,10 @@ def build_context(search_results: list[SearchResult]) -> str:
     """Met les chunks trouvés bout à bout, numérotés, séparés par une ligne ``---``.
 
     Le texte d'un chunk contient déjà le titre, les dates et le lieu (voir
-    ``RecursiveTextChunker``). Le lien de l'événement n'est que dans les
+    ``RecursiveTextChunker``). Le lien de l'événement est dans les
     métadonnées : on l'ajoute pour que le LLM puisse le citer.
     """
     blocks = []
-    # enumerate(liste, start=1) donne (1, élément1), (2, élément2)… :
-    # l'équivalent d'une boucle for avec un compteur i.
     for number, result in enumerate(search_results, start=1):
         block = f"Événement {number} :\n{result.chunk.text}"
         url = result.chunk.metadata.get("url")
