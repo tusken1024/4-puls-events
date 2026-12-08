@@ -7,9 +7,8 @@ permet la recherche « sémantique » dans la base vectorielle.
 En Python, un vecteur est simplement une ``list[float]`` : les librairies
 (FAISS, numpy) la convertissent elles-mêmes au moment du calcul.
 
-Trois implémentations : ``MistralEmbedder`` (API Mistral), ``OllamaEmbedder``
-(serveur Ollama local) et ``SentenceTransformerEmbedder`` (modèle chargé dans
-le programme Python). Le choix se fait par ``EMBEDDER`` dans la configuration.
+Deux implémentations : ``MistralEmbedder`` (API Mistral) et ``OllamaEmbedder``
+(serveur Ollama local). Le choix se fait par ``EMBEDDER`` dans la configuration.
 """
 
 from __future__ import annotations

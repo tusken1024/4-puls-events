@@ -26,10 +26,7 @@ cp .env.example .env
 Dans `.env`, choisis le modèle d'embedding :
 - `EMBEDDER=ollama` : modèle local, gratuit, sans clé (installer une fois le
   modèle avec `ollama pull bge-m3`) ;
-- `EMBEDDER=mistral` : API Mistral, renseigne alors `MISTRAL_API_KEY` ;
-- `EMBEDDER=sentence-transformers` : modèle chargé directement dans Python
-  (bibliothèque Sentence Transformers), sans serveur ni clé ; téléchargé
-  depuis Hugging Face au premier usage.
+- `EMBEDDER=mistral` : API Mistral, renseigne alors `MISTRAL_API_KEY`.
 
 Puis le LLM qui rédige les réponses du chatbot :
 - `LLM=ollama` : modèle local `OLLAMA_CHAT_MODEL` (défaut `qwen2.5:7b`, à
@@ -132,8 +129,7 @@ du dessous.
         │                                 │
         ├─► Embedder ◄────────────────────┤                   ← VECTORISATION
         │     ├─ MistralEmbedder          │                      (API Mistral)
-        │     ├─ OllamaEmbedder           │                      (serveur local)
-        │     └─ SentenceTransformerEmbedder                     (modèle dans le process)
+        │     └─ OllamaEmbedder           │                      (serveur local)
         │                                 │
         └─► VectorStore ◄─────────────────┘                   ← STOCKAGE
               ├─ FaissVectorStore           (fichiers locaux)
@@ -161,8 +157,7 @@ puls_events/                                    ≈ com.example.pulsevents
 ├── embedding/
 │   ├── embedder.py                             interface Embedder
 │   ├── mistral_embedder.py                     impl : mistral-embed (API)
-│   ├── ollama_embedder.py                      impl : bge-m3 via Ollama (local)
-│   └── sentence_transformer_embedder.py        impl : bge-m3 via Sentence Transformers (dans Python)
+│   └── ollama_embedder.py                      impl : bge-m3 via Ollama (local)
 ├── storage/
 │   ├── vector_store.py                         interface VectorStore
 │   ├── faiss_vector_store.py                   impl : FAISS
@@ -188,7 +183,7 @@ Dans `.env` (≈ `application.properties`) :
 
 ```
 EVENTS_SOURCE=api       # ou file
-EMBEDDER=mistral        # ou ollama, sentence-transformers
+EMBEDDER=mistral        # ou ollama
 VECTOR_STORE=faiss      # ou postgres
 LLM=ollama              # ou mistral
 ```
@@ -348,20 +343,16 @@ décodées, `<script>`/`<style>` ignorés.
 Interface `Embedder` (≈ `EmbeddingModel` de Spring AI) : `dimension()`,
 `embed_documents(textes)`, `embed_query(question)`.
 
-Trois implémentations, choisies par `EMBEDDER` dans le `.env` :
+Deux implémentations, choisies par `EMBEDDER` dans le `.env` :
 
-| | `MistralEmbedder` | `OllamaEmbedder` | `SentenceTransformerEmbedder` |
-|---|---|---|---|
-| Modèle | `mistral-embed` | `bge-m3` (configurable : `OLLAMA_MODEL`) | `BAAI/bge-m3` (configurable : `SENTENCE_TRANSFORMER_MODEL`) |
-| Où ? | API Mistral (internet) | serveur Ollama local (`http://localhost:11434`) | dans le process Python (GPU CUDA si dispo, sinon CPU) |
-| Coût / clé | payant, `MISTRAL_API_KEY` | gratuit, sans clé | gratuit, sans clé, sans serveur |
-| Dimension | 1024 | 1024 pour bge-m3 (`OLLAMA_DIMENSION`, dépend du modèle) | 1024 pour bge-m3 (`SENTENCE_TRANSFORMER_DIMENSION`, vérifiée au chargement) |
-| Librairie cachée | `MistralAIEmbeddings` (LangChain) | `OllamaEmbeddings` (package `langchain-ollama`) | `SentenceTransformer` (package `sentence-transformers`, sans LangChain) |
-| Équivalent Spring AI | `MistralAiEmbeddingModel` | `OllamaEmbeddingModel` | `TransformersEmbeddingModel` (ONNX dans la JVM) |
-
-Avec `sentence-transformers`, le modèle est téléchargé une fois dans
-`~/.cache/huggingface` (≈ `~/.m2`), puis chargé **au premier embed seulement**
-(≈ `@Lazy`) : PyTorch et le modèle pèsent plusieurs Go en mémoire.
+| | `MistralEmbedder` | `OllamaEmbedder` |
+|---|---|---|
+| Modèle | `mistral-embed` | `bge-m3` (configurable : `OLLAMA_MODEL`) |
+| Où ? | API Mistral (internet) | serveur Ollama local (`http://localhost:11434`) |
+| Coût / clé | payant, `MISTRAL_API_KEY` | gratuit, sans clé |
+| Dimension | 1024 | 1024 pour bge-m3 (`OLLAMA_DIMENSION`, dépend du modèle) |
+| Librairie cachée | `MistralAIEmbeddings` (LangChain) | `OllamaEmbeddings` (package `langchain-ollama`) |
+| Équivalent Spring AI | `MistralAiEmbeddingModel` | `OllamaEmbeddingModel` |
 
 **Ollama fait l'embedding, pas le découpage.** Ollama n'a aucun endpoint de
 découpage : couper un texte est un simple traitement de chaînes, fait par notre
@@ -641,8 +632,6 @@ Les tests reprennent l'arborescence du code (comme `src/test/java`) :
 | | `embedding/test_mistral_embedder_integration.py` | 1 test d'intégration sur la vraie API Mistral (ignoré sans clé) |
 | | `embedding/test_ollama_embedder_mock.py` | idem pour Ollama, dimension configurable |
 | | `embedding/test_ollama_embedder_integration.py` | 1 test d'intégration avec bge-m3 (ignoré si Ollama est arrêté) |
-| | `embedding/test_sentence_transformer_embedder_mock.py` | faux modèle : conversion numpy → listes, normalisation, chargement paresseux, dimension vérifiée |
-| | `embedding/test_sentence_transformer_embedder_integration.py` | 1 test d'intégration avec un vrai petit modèle Hugging Face |
 | stockage | `storage/test_vector_store_contract.py` | **les mêmes 12 tests sur FAISS et PostgreSQL** (variante postgres = intégration) |
 | | `storage/test_faiss_vector_store.py` | sauvegarde / rechargement sur disque |
 | | `storage/test_postgres_vector_store.py` | SQL et paramètres envoyés, avec une fausse connexion |
@@ -679,7 +668,7 @@ Ces fichiers viennent d'un vrai appel, simplifiés et anonymisés : voir
 ### Résultats
 
 ```
-uv run pytest -v                 → 179 passed, 18 deselected
+uv run pytest -v                 → 170 passed, 17 deselected
 ```
 
 Tests d'intégration (`uv run pytest -m integration -v`) :

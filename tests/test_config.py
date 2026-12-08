@@ -9,7 +9,7 @@ from langchain_ollama import ChatOllama
 
 from puls_events import config
 from puls_events.config import Settings
-from puls_events.embedding import MistralEmbedder, OllamaEmbedder, SentenceTransformerEmbedder
+from puls_events.embedding import MistralEmbedder, OllamaEmbedder
 from puls_events.extraction import ApiAgendaEventSource, FileAgendaEventSource
 from puls_events.service import ChatbotService, IndexingService, SearchService
 from puls_events.storage import FaissVectorStore, PostgresVectorStore
@@ -86,20 +86,6 @@ def test_embedder_ollama_needs_no_key():
     assert embedder.dimension() == 768
 
 
-def test_embedder_sentence_transformers_needs_no_key_and_loads_nothing():
-    settings = Settings(
-        embedder="sentence-transformers",
-        sentence_transformer_model="sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
-        sentence_transformer_dimension=384,
-    )
-
-    embedder = config.create_embedder(settings)
-
-    assert isinstance(embedder, SentenceTransformerEmbedder)
-    assert embedder.dimension() == 384
-    assert embedder._model is None  # rien n'est téléchargé à la construction
-
-
 def test_vector_store_gets_dimension_of_chosen_embedder(tmp_path):
     settings = Settings(embedder="ollama", ollama_dimension=768, faiss_directory=tmp_path)
     service = config.create_search_service(settings)
@@ -124,8 +110,6 @@ def test_settings_from_env(monkeypatch):
     monkeypatch.setenv("POSTGRES_DSN", "postgresql://u:p@db:5432/x")
     monkeypatch.setenv("EMBEDDER", "ollama")
     monkeypatch.setenv("OLLAMA_DIMENSION", "768")
-    monkeypatch.setenv("SENTENCE_TRANSFORMER_MODEL", "intfloat/multilingual-e5-small")
-    monkeypatch.setenv("SENTENCE_TRANSFORMER_DIMENSION", "384")
 
     settings = Settings.from_env()
 
@@ -135,8 +119,6 @@ def test_settings_from_env(monkeypatch):
     assert settings.postgres_dsn == "postgresql://u:p@db:5432/x"
     assert settings.embedder == "ollama"
     assert settings.ollama_dimension == 768  # chaîne "768" convertie en int
-    assert settings.sentence_transformer_model == "intfloat/multilingual-e5-small"
-    assert settings.sentence_transformer_dimension == 384
 
 
 def test_default_settings():

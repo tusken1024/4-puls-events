@@ -8,7 +8,7 @@ des interfaces.
 Changer d'implémentation = changer une variable d'environnement (ou le .env),
 sans toucher au code :
     EVENTS_SOURCE=api | file
-    EMBEDDER=mistral | ollama | sentence-transformers
+    EMBEDDER=mistral | ollama
     VECTOR_STORE=faiss | postgres
     LLM=mistral | ollama
 """
@@ -26,7 +26,7 @@ from langchain_mistralai import ChatMistralAI
 from langchain_ollama import ChatOllama
 
 from puls_events.chunking import Chunker, RecursiveTextChunker
-from puls_events.embedding import Embedder, MistralEmbedder, OllamaEmbedder, SentenceTransformerEmbedder
+from puls_events.embedding import Embedder, MistralEmbedder, OllamaEmbedder
 from puls_events.extraction import AgendaEventSource, ApiAgendaEventSource, FileAgendaEventSource
 from puls_events.service import ChatbotService, IndexingService, SearchService
 from puls_events.storage import FaissVectorStore, PostgresVectorStore, VectorStore
@@ -46,13 +46,11 @@ class Settings:
     faiss_directory: Path = Path("data/faiss")
     postgres_dsn: str = DEFAULT_POSTGRES_DSN
 
-    embedder: str = "ollama"  # "mistral", "ollama" ou "sentence-transformers"
+    embedder: str = "ollama"  # "mistral" ou "ollama"
     mistral_api_key: str = ""
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "bge-m3"
     ollama_dimension: int = 1024  # doit correspondre au modèle Ollama choisi
-    sentence_transformer_model: str = "BAAI/bge-m3"  # nom du modèle sur Hugging Face
-    sentence_transformer_dimension: int = 1024  # doit correspondre au modèle choisi
 
     # LLM qui rédige les réponses du chatbot (indépendant de l'embedder).
     llm: str = "ollama"  # "mistral" ou "ollama"
@@ -82,10 +80,6 @@ class Settings:
             ollama_model=os.getenv("OLLAMA_MODEL", default.ollama_model),
             # int(...) : les variables d'environnement sont toujours des chaînes
             ollama_dimension=int(os.getenv("OLLAMA_DIMENSION", str(default.ollama_dimension))),
-            sentence_transformer_model=os.getenv("SENTENCE_TRANSFORMER_MODEL", default.sentence_transformer_model),
-            sentence_transformer_dimension=int(
-                os.getenv("SENTENCE_TRANSFORMER_DIMENSION", str(default.sentence_transformer_dimension))
-            ),
             llm=os.getenv("LLM", default.llm),
             mistral_chat_model=os.getenv("MISTRAL_CHAT_MODEL", default.mistral_chat_model),
             ollama_chat_model=os.getenv("OLLAMA_CHAT_MODEL", default.ollama_chat_model),
@@ -133,16 +127,8 @@ def create_embedder(settings: Settings) -> Embedder:
                 base_url=settings.ollama_base_url,
                 dimension=settings.ollama_dimension,
             )
-        case "sentence-transformers":
-            # Construction instantanée : le modèle n'est chargé qu'au premier embed.
-            return SentenceTransformerEmbedder(
-                model_name=settings.sentence_transformer_model,
-                dimension=settings.sentence_transformer_dimension,
-            )
         case other:
-            raise ValueError(
-                f"EMBEDDER inconnu : {other!r} (attendu : mistral, ollama, sentence-transformers)"
-            )
+            raise ValueError(f"EMBEDDER inconnu : {other!r} (attendu : mistral, ollama)")
 
 
 def create_vector_store(settings: Settings, dimension: int) -> VectorStore:

@@ -5,7 +5,7 @@ Architecture en couches, chaque couche = une interface + ses implémentations :
   model/       objets de données (AgendaEvent, Chunk, SearchResult)
   extraction/  AgendaEventSource  → ApiAgendaEventSource | FileAgendaEventSource
   chunking/    Chunker            → RecursiveTextChunker  (+ HtmlCleaner)
-  embedding/   Embedder           → MistralEmbedder | OllamaEmbedder | SentenceTransformerEmbedder
+  embedding/   Embedder           → MistralEmbedder | OllamaEmbedder
   storage/     VectorStore        → FaissVectorStore | PostgresVectorStore
   service/     IndexingService, SearchService (orchestration des couches)
   config.py    choix et assemblage des implémentations
