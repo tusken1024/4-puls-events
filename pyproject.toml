@@ -1,17 +1,17 @@
 # =============================================================================
-# pyproject.toml ≈ pom.xml / build.gradle
+# pyproject.toml
 # Fichier standard Python qui décrit le projet, ses dépendances et la config
-# des outils (pytest, linters…). Géré par uv (≈ Maven/Gradle).
+# des outils (pytest, linters…). Géré par uv.
 # =============================================================================
 
-# ≈ <groupId>/<artifactId>/<version> + <properties><java.version>
+# Identité du projet et version de Python requise.
 [project]
 name = "4-puls-events"
 version = "0.1.0"
 description = "Puls Events Agent"
 readme = "README.md"
 requires-python = ">=3.12"
-# Dépendances d'exécution ≈ <dependencies> scope compile.
+# Dépendances d'exécution.
 # Ajout : `uv add <paquet>` (met à jour ce fichier ET uv.lock).
 dependencies = [
     "faiss-cpu>=1.16.0",
@@ -30,11 +30,10 @@ dependencies = [
 ]
 
 # Commande exécutable : `uv run 4-puls-events` appelle main() de puls_events/main.py
-# ≈ <mainClass> du spring-boot-maven-plugin.
 [project.scripts]
 4-puls-events = "puls_events.main:main"
 
-# Outil qui construit le paquet installable (≈ maven-jar-plugin).
+# Outil qui construit le paquet installable.
 [build-system]
 requires = ["uv_build>=0.12.5,<0.13.0"]
 build-backend = "uv_build"
@@ -45,25 +44,23 @@ build-backend = "uv_build"
 module-name = "puls_events"
 module-root = ""
 
-# Dépendances de dev uniquement ≈ <scope>test</scope>.
+# Dépendances de dev uniquement (tests, évaluation).
 # Ajout : `uv add --dev <paquet>`.
 [dependency-groups]
 dev = [
     "httpx>=0.29.0",
     "pytest>=9.2.0",
-    "ragas>=0.4.4",  # évaluation du chatbot (RAG), à implémenter plus tard
+    "ragas>=0.4.4",
     "responses>=0.26.3",
 ]
 
-# Configuration de pytest ≈ configuration du maven-surefire-plugin.
+# Configuration de pytest.
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# Options ajoutées à chaque lancement : exclut les tests marqués
-# `integration` (≈ <excludedGroups>integration</excludedGroups>).
-# `uv run pytest -m integration` les sélectionne (le dernier -m l'emporte).
+# Options ajoutées à chaque lancement : exclut les tests marqués `integration`.
+# `uv run pytest -m integration` les sélectionne.
 addopts = "-m 'not integration'"
-# Déclaration des étiquettes autorisées (≈ @Tag) ; une étiquette non déclarée
-# provoque un avertissement.
+# Déclaration des étiquettes autorisées
 markers = [
     "integration: appelle un vrai service externe (API, base PostgreSQL, LLM…)",
 ]
