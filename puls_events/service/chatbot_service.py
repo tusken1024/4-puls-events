@@ -1,32 +1,102 @@
-"""Service CHATBOT : transmet la question au LLM et renvoie sa réponse.
+"""Service CHATBOT : répond à une question avec le RAG.
 
-Simple « passe-plat » : aucune recherche dans la base vectorielle, aucun
-prompt ajouté, aucune gestion de date. La question part telle quelle vers le
-LLM (Mistral ou Ollama, choisi par ``LLM`` dans la configuration).
+RAG = Retrieval-Augmented Generation, en trois étapes :
 
-Pas d'historique de conversation : chaque question est traitée seule.
+  1. Retrieval  : ``SearchService`` trouve les chunks les plus proches de la question ;
+  2. Augmented  : on construit un prompt = consignes + chunks trouvés + question ;
+  3. Generation : le LLM lit ce prompt et rédige la réponse finale.
+
+Le LLM ne cherche rien lui-même : il lit les événements qu'on lui fournit,
+garde ceux qui répondent vraiment à la question et rédige une réponse en
+français. Les consignes lui interdisent d'inventer des événements.
+
+Volontairement simple pour l'instant :
+  - pas d'historique de conversation : chaque question est traitée seule ;
+  - pas de gestion de date : le LLM ne connaît pas la date du jour.
 """
 
 from __future__ import annotations
 
 from langchain_core.language_models import BaseChatModel
 
+from puls_events.model import SearchResult
+from puls_events.service.search_service import SearchService
+
+# Modèle du prompt envoyé au LLM. ``{context}`` et ``{question}`` sont
+# remplacés par ``PROMPT_TEMPLATE.format(...)`` (≈ ``String.format`` en Java,
+# mais avec des noms au lieu de ``%s``).
+PROMPT_TEMPLATE = """Tu es l'assistant de Puls-Events. Tu recommandes des événements culturels en Essonne.
+
+Consignes :
+1. Réponds UNIQUEMENT à partir des ÉVÉNEMENTS ci-dessous. N'invente aucun événement ni aucune information.
+2. Ignore les événements qui ne correspondent pas à la question.
+3. Si aucun événement ne correspond, dis poliment que tu n'as rien trouvé.
+4. Pour chaque événement proposé, indique son titre, ses dates, son lieu et son lien.
+5. Réponds en français, de façon courte et claire.
+
+ÉVÉNEMENTS :
+{context}
+
+QUESTION :
+{question}
+"""
+
+# Réponse renvoyée quand la recherche ne trouve rien (base vide) : inutile
+# d'appeler le LLM dans ce cas.
+NO_EVENT_ANSWER = "Je n'ai trouvé aucun événement correspondant à votre question."
+
 
 class ChatbotService:
-    """Pose une question au LLM et renvoie sa réponse texte."""
+    """Répond à une question en s'appuyant sur les événements trouvés par la recherche."""
 
-    def __init__(self, chat_model: BaseChatModel) -> None:
+    def __init__(self, search_service: SearchService, chat_model: BaseChatModel) -> None:
+        # Deux dépendances injectées par le constructeur, comme un @Service
+        # Spring qui reçoit un autre @Service et un ChatModel Spring AI.
+        self._search_service = search_service
         # ``BaseChatModel`` : interface commune des modèles de chat LangChain,
         # implémentée par ``ChatMistralAI``, ``ChatOllama`` et ``ChatOpenAI``.
         self._chat_model = chat_model
 
     def ask(self, question: str) -> str:
-        """Envoie la question au LLM et renvoie le texte de sa réponse."""
+        """Cherche les événements liés à la question, puis demande au LLM de rédiger la réponse."""
         if not question.strip():
             raise ValueError("La question ne doit pas être vide")
 
-        # ``invoke`` accepte un simple texte : LangChain le transforme en
-        # message « humain ». Il renvoie un message de réponse (``AIMessage``),
-        # dont ``content`` est le texte rédigé par le LLM.
-        response = self._chat_model.invoke(question)
+        # 1. Retrieval : les chunks les plus proches de la question.
+        search_results = self._search_service.search(question)
+        if not search_results:
+            return NO_EVENT_ANSWER
+
+        # 2. Augmented : le prompt contient les consignes, les chunks et la question.
+        prompt = build_prompt(question, search_results)
+
+        # 3. Generation : ``invoke`` accepte un simple texte (LangChain le
+        # transforme en message « humain ») et renvoie un ``AIMessage``, dont
+        # ``content`` est le texte rédigé par le LLM.
+        response = self._chat_model.invoke(prompt)
         return response.content
+
+
+def build_prompt(question: str, search_results: list[SearchResult]) -> str:
+    """Remplit ``PROMPT_TEMPLATE`` avec les événements trouvés et la question."""
+    context = build_context(search_results)
+    return PROMPT_TEMPLATE.format(context=context, question=question)
+
+
+def build_context(search_results: list[SearchResult]) -> str:
+    """Met les chunks trouvés bout à bout, numérotés, séparés par une ligne ``---``.
+
+    Le texte d'un chunk contient déjà le titre, les dates et le lieu (voir
+    ``RecursiveTextChunker``). Le lien de l'événement n'est que dans les
+    métadonnées : on l'ajoute pour que le LLM puisse le citer.
+    """
+    blocks = []
+    # enumerate(liste, start=1) donne (1, élément1), (2, élément2)… :
+    # l'équivalent d'une boucle for avec un compteur i.
+    for number, result in enumerate(search_results, start=1):
+        block = f"Événement {number} :\n{result.chunk.text}"
+        url = result.chunk.metadata.get("url")
+        if url:
+            block += f"\nLien : {url}"
+        blocks.append(block)
+    return "\n---\n".join(blocks)

@@ -176,12 +176,15 @@ def test_chat_model_unknown():
         config.create_chat_model(Settings(llm="gpt"))
 
 
-def test_chatbot_service_is_assembled():
-    settings = Settings(llm="ollama")
+def test_chatbot_service_is_assembled(tmp_path):
+    # tmp_path : dossier FAISS vide, pour ne pas lire une vraie base sur le disque.
+    settings = Settings(llm="ollama", faiss_directory=tmp_path)
 
     chatbot = config.create_chatbot_service(settings)
 
     assert isinstance(chatbot, ChatbotService)
+    assert isinstance(chatbot._search_service, SearchService)  # le RAG utilise la recherche
+    assert isinstance(chatbot._chat_model, ChatOllama)
 
 
 def test_llm_settings_from_env(monkeypatch):

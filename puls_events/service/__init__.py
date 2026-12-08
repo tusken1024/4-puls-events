@@ -2,7 +2,7 @@
 
   - ``IndexingService`` : source → chunks → vecteurs → base vectorielle
   - ``SearchService``   : question → chunks les plus proches
-  - ``ChatbotService``  : question → réponse du LLM (passe-plat, sans recherche)
+  - ``ChatbotService``  : question → recherche → réponse rédigée par le LLM (RAG)
 """
 
 from puls_events.service.chatbot_service import ChatbotService

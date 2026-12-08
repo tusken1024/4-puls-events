@@ -203,4 +203,8 @@ def create_chat_model(settings: Settings) -> BaseChatModel:
 
 
 def create_chatbot_service(settings: Settings) -> ChatbotService:
-    return ChatbotService(chat_model=create_chat_model(settings))
+    # Le chatbot réutilise le service de recherche (partie « Retrieval » du RAG).
+    return ChatbotService(
+        search_service=create_search_service(settings),
+        chat_model=create_chat_model(settings),
+    )

@@ -5,9 +5,9 @@ s'appuyant sur les données **Open Agenda**. RAG = *Retrieval-Augmented
 Generation* : on retrouve d'abord les événements pertinents dans une base
 vectorielle, puis un LLM rédige la réponse à partir de ces événements.
 
-> **État actuel** : l'indexation et la recherche sémantique sont en place.
-> Le chatbot (`ask`), lui, est pour l'instant un simple **passe-plat** vers le
-> LLM : il n'utilise pas encore la recherche (voir §10).
+> **État actuel** : l'indexation, la recherche sémantique et le chatbot RAG
+> (`ask`) sont en place. Le chatbot ne gère pas encore la date du jour ni
+> l'historique de conversation (voir §10).
 
 Ce README est écrit pour un·e développeur·se **Java / Spring Boot** qui découvre
 Python : chaque notion est rapprochée de son équivalent Spring. Le code suit
@@ -81,7 +81,7 @@ uv run 4-puls-events ask "Je cherche un concert pour ce week-end en Essonne"
 | `uv run 4-puls-events export` | API → `data/events.json` | — |
 | `uv run 4-puls-events index` | source → chunks → vecteurs → base | un `CommandLineRunner` |
 | `uv run 4-puls-events search "…"` | recherche sémantique (chunks bruts) | — |
-| `uv run 4-puls-events ask "…"` | transmet la question au LLM et affiche sa réponse | — |
+| `uv run 4-puls-events ask "…"` | recherche les événements proches, puis le LLM rédige la réponse (RAG) | — |
 | `docker compose up -d` | PostgreSQL + pgvector | idem |
 
 ---
@@ -117,7 +117,7 @@ du dessous.
                          │
         ┌────────────────┴────────────────┬──────────────────────┐
         │                                 │                      │
-   IndexingService                   SearchService         ChatbotService   ← couche SERVICE (≈ @Service)
+   IndexingService                   SearchService ◄────── ChatbotService   ← couche SERVICE (≈ @Service)
         │                                 │                      │
         │                                 │                      └─► BaseChatModel (LangChain)
         │                                 │                            ├─ ChatOllama    (qwen2.5:7b)
@@ -169,7 +169,7 @@ puls_events/                                    ≈ com.example.pulsevents
 ├── service/
 │   ├── indexing_service.py                     IndexingService
 │   ├── search_service.py                       SearchService
-│   └── chatbot_service.py                      ChatbotService (passe-plat vers le LLM)
+│   └── chatbot_service.py                      ChatbotService (RAG : recherche + LLM)
 ```
 
 ### Changer d'implémentation sans toucher au code
@@ -455,19 +455,48 @@ FROM event_chunks ORDER BY embedding <=> %(q)s::vector LIMIT %(k)s;
 
 ---
 
-## 10. Chatbot (`service/chatbot_service.py`)
+## 10. Chatbot RAG (`service/chatbot_service.py`)
 
-`ChatbotService` est volontairement minimal : un **passe-plat** vers le LLM.
-Aucune recherche dans la base, aucun prompt ajouté, aucune gestion de date,
-pas d'historique de conversation.
+`ChatbotService.ask(question)` applique les trois étapes du RAG :
 
 ```
-question ──► ChatbotService.ask(question) ──► chat_model.invoke(question) ──► texte de la réponse
+question
+   │
+   ├─1─► SearchService.search(question)        Retrieval  : les 5 chunks les plus proches
+   │
+   ├─2─► build_prompt(question, résultats)     Augmented  : consignes + événements + question
+   │
+   └─3─► chat_model.invoke(prompt)             Generation : le LLM rédige la réponse
 ```
 
-- **Seule dépendance : le modèle de chat**, injecté par le constructeur
-  (≈ un `@Service` qui reçoit un `ChatModel` Spring AI). `config.py` le
-  choisit selon `LLM` ; tous sont des `BaseChatModel` LangChain :
+**Pourquoi un LLM, si la recherche trouve déjà les événements ?** La recherche
+renvoie des passages *qui ressemblent* à la question, pas une réponse : une
+question sur un « concert de jazz » peut ramener un atelier d'éveil musical
+pour enfants parce qu'il contient le mot « jazz ». Le LLM lit les événements,
+écarte ceux qui ne conviennent pas et rédige une réponse en français. La
+recherche apporte les **faits**, le LLM apporte la **compréhension** et la
+**formulation**. Analogie Java : la recherche est une requête Elasticsearch,
+le LLM est le collègue qui lit les résultats et vous répond en une phrase.
+
+- **Deux dépendances injectées** par le constructeur : le `SearchService`
+  (≈ un `@Service` qui reçoit un autre `@Service`) et le modèle de chat
+  (≈ un `ChatModel` Spring AI). `config.create_chatbot_service` assemble les deux.
+- **Le prompt** (`PROMPT_TEMPLATE`) contient les consignes (« réponds
+  UNIQUEMENT à partir des événements, n'invente rien, dis-le si rien ne
+  correspond »), les événements trouvés, puis la question. Il est rempli par
+  `PROMPT_TEMPLATE.format(context=..., question=...)` (≈ `String.format`, mais
+  avec des noms au lieu de `%s`).
+- **Les événements** sont numérotés (`Événement 1 :`, `Événement 2 :`…) et
+  séparés par `---`. Le texte d'un chunk contient déjà titre, dates et lieu ;
+  on ajoute le lien (`Lien : …`), qui n'est que dans les métadonnées.
+- **Aucun événement trouvé** (base vide) → réponse fixe `NO_EVENT_ANSWER`, sans
+  appeler le LLM.
+- **Question vide** → `ValueError`, sans recherche ni appel au LLM.
+- **Un seul message** est envoyé : `invoke(prompt)` accepte un simple texte
+  (LangChain en fait un message « humain ») et renvoie un `AIMessage` ;
+  `.content` est le texte du LLM.
+
+Le modèle de chat est choisi par `LLM` ; tous sont des `BaseChatModel` LangChain :
 
 | `LLM=` | Classe LangChain | Paquet | Modèle | Clé |
 |---|---|---|---|---|
@@ -481,9 +510,12 @@ question ──► ChatbotService.ask(question) ──► chat_model.invoke(ques
   l'équivalent de Spring AI `OpenAiChatModel` avec `spring.ai.openai.base-url`.
 - **`temperature=0`** pour Ollama et Mistral (réponses stables). Pas pour
   Thaura : son API accepte le paramètre mais ne l'applique pas.
-- **`invoke(question)`** accepte un simple texte (LangChain en fait un message
-  « humain ») et renvoie un `AIMessage` ; `.content` est le texte du LLM.
-- **Question vide** → `ValueError`, sans appeler le LLM.
+
+**Limites actuelles (volontaires) :**
+- **pas de date du jour** : pour « ce week-end », le LLM ne sait pas quel jour
+  on est et peut proposer un événement passé ;
+- **pas d'historique** : chaque question est traitée seule ; une relance comme
+  « et le dimanche ? » perd le contexte de la question précédente.
 
 ---
 
@@ -527,8 +559,8 @@ Les tests reprennent l'arborescence du code (comme `src/test/java`) :
 | | `storage/test_postgres_vector_store.py` | SQL et paramètres envoyés, avec une fausse connexion |
 | service | `service/test_indexing_service.py` | orchestration, vidage, lots, source vide (tout en faux) |
 | | `service/test_search_service.py` | délégation ; + un scénario complet index → recherche avec FAISS en mémoire |
-| | `service/test_chatbot_service.py` | faux LLM (`FakeRecordingChatModel`) : la question part telle quelle, la réponse revient telle quelle, question vide refusée sans appel au LLM |
-| | `service/test_chatbot_service_integration.py` | 2 tests d'intégration, Ollama (qwen2.5:7b) et Thaura (ignoré sans `THAURA_API_KEY`) : le LLM répond « Paris » à une question simple |
+| | `service/test_chatbot_service.py` | faux LLM (`FakeRecordingChatModel`) + vrai `SearchService` sur fausse base : le prompt contient consignes, événements numérotés, liens et question ; aucun événement → réponse fixe sans LLM ; pas de mémoire entre deux questions ; question vide refusée ; scénario complet indexation FAISS → réponse |
+| | `service/test_chatbot_service_integration.py` | 2 tests d'intégration, Ollama (qwen2.5:7b) et Thaura (ignoré sans `THAURA_API_KEY`) : recherche simulée renvoyant un événement inventé à Brunoy, le vrai LLM répond « Brunoy » en lisant le prompt |
 | config | `test_config.py` | bon paramètre → bonne implémentation (embedder, base, LLM dont Thaura via `ChatOpenAI`) ; config invalide ou clé absente → erreur |
 | CLI | `test_main.py` | commandes `index`, `search`, `export`, `ask` |
 
@@ -553,7 +585,7 @@ Ces fichiers viennent d'un vrai appel, simplifiés et anonymisés : voir
 ### Résultats
 
 ```
-uv run pytest -v                 → 142 passed, 17 deselected
+uv run pytest -v                 → 147 passed, 17 deselected
 ```
 
 Tests d'intégration (`uv run pytest -m integration -v`) :
@@ -562,11 +594,9 @@ Tests d'intégration (`uv run pytest -m integration -v`) :
 - ✅ vrai serveur Ollama avec bge-m3 : la question « Où écouter de la
   musique ? » est plus proche de « Concert de jazz » que de « Exposition de
   peinture », sans mot commun ;
-- ✅ chatbot passe-plat avec Ollama (qwen2.5:7b) : « Quelle est la capitale de
-  la France ? » → « Paris » ;
-- ✅ chatbot passe-plat avec Thaura : « Quelle est la capitale de la France ? »
-  → « Paris » ; `LLM=thaura uv run 4-puls-events ask "Bonjour, qui es-tu ?"`
-  → « Je suis Thaura, une assistante IA éthique… » ;
+- ✅ chatbot RAG avec Ollama (qwen2.5:7b) et avec Thaura : « Dans quelle ville
+  a lieu la soirée jazz manouche ? » → la réponse cite « Brunoy », ville
+  connue uniquement grâce à l'événement placé dans le prompt ;
 - ❌ vraie API Mistral : `402 Payment Required`, le compte n'a plus de crédit.
   Le test passera avec un compte approvisionné.
 
@@ -607,8 +637,8 @@ Tests d'intégration (`uv run pytest -m integration -v`) :
 
 ## 13. Prochaines étapes
 
-1. **Reconnecter le chatbot à la recherche** (RAG) : contexte des événements
-   trouvés dans le prompt, date du jour, événements passés écartés.
+1. **Gérer les dates dans le chatbot** : date du jour dans le prompt,
+   événements passés écartés.
 2. **Évaluer le chatbot avec [Ragas](https://docs.ragas.io/)** (déjà en
    dépendance de dev) : jeu de questions annotées, métriques de RAG
    (fidélité au contexte, pertinence des événements retrouvés…).
