@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from langchain_mistralai import ChatMistralAI
 from langchain_ollama import ChatOllama
+from langchain_openai import ChatOpenAI
 
 from puls_events import config
 from puls_events.config import Settings
@@ -153,6 +154,23 @@ def test_chat_model_mistral_needs_key():
         config.create_chat_model(Settings(llm="mistral", mistral_api_key=""))
 
 
+def test_chat_model_thaura_uses_openai_client_with_thaura_url():
+    settings = Settings(llm="thaura", thaura_api_key="fausse-cle")
+
+    chat_model = config.create_chat_model(settings)
+
+    assert isinstance(chat_model, ChatOpenAI)
+    assert chat_model.model_name == "thaura"
+    assert chat_model.openai_api_base == "https://backend.thaura.ai/v1"
+    # SecretStr : la clé est masquée à l'affichage, get_secret_value() la révèle
+    assert chat_model.openai_api_key.get_secret_value() == "fausse-cle"
+
+
+def test_chat_model_thaura_needs_key():
+    with pytest.raises(ValueError, match="THAURA_API_KEY manquante"):
+        config.create_chat_model(Settings(llm="thaura", thaura_api_key=""))
+
+
 def test_chat_model_unknown():
     with pytest.raises(ValueError, match="LLM inconnu"):
         config.create_chat_model(Settings(llm="gpt"))
@@ -170,9 +188,15 @@ def test_llm_settings_from_env(monkeypatch):
     monkeypatch.setenv("LLM", "mistral")
     monkeypatch.setenv("MISTRAL_CHAT_MODEL", "mistral-large-latest")
     monkeypatch.setenv("OLLAMA_CHAT_MODEL", "llama3.1")
+    monkeypatch.setenv("THAURA_API_KEY", "cle-thaura")
+    monkeypatch.setenv("THAURA_BASE_URL", "https://exemple.test/v1")
+    monkeypatch.setenv("THAURA_CHAT_MODEL", "thaura-2")
 
     settings = Settings.from_env()
 
     assert settings.llm == "mistral"
     assert settings.mistral_chat_model == "mistral-large-latest"
     assert settings.ollama_chat_model == "llama3.1"
+    assert settings.thaura_api_key == "cle-thaura"
+    assert settings.thaura_base_url == "https://exemple.test/v1"
+    assert settings.thaura_chat_model == "thaura-2"

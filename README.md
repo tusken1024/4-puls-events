@@ -36,7 +36,9 @@ Puis le LLM qui rédige les réponses du chatbot :
 - `LLM=ollama` : modèle local `OLLAMA_CHAT_MODEL` (défaut `qwen2.5:7b`, à
   installer avec `ollama pull qwen2.5:7b`) ;
 - `LLM=mistral` : API Mistral, modèle `MISTRAL_CHAT_MODEL` (défaut
-  `mistral-small-latest`), avec `MISTRAL_API_KEY`.
+  `mistral-small-latest`), avec `MISTRAL_API_KEY` ;
+- `LLM=thaura` : API [Thaura](https://thaura.ai/api-platform), renseigne alors
+  `THAURA_API_KEY` (clé créée dans l'application Thaura : menu du compte → API).
 
 ```bash
 uv run pytest -v
@@ -103,7 +105,7 @@ uv run pytest -m evaluation -s
 | `pytest` | JUnit 5 | |
 | `requests` | `RestTemplate` / `RestClient` | |
 | `psycopg` | driver JDBC PostgreSQL | |
-| `.env` + `python-dotenv` | `application.properties` + variables d'environnement | `.env` contient la clé Mistral : jamais commité |
+| `.env` + `python-dotenv` | `application.properties` + variables d'environnement | `.env` contient les clés Mistral et Thaura : jamais commité |
 
 ---
 
@@ -124,7 +126,8 @@ du dessous.
         │                                 │                      │
         │                                 │                      └─► BaseChatModel (LangChain)
         │                                 │                            ├─ ChatOllama    (qwen2.5:7b)
-        │                                 │                            └─ ChatMistralAI (API Mistral)
+        │                                 │                            ├─ ChatMistralAI (API Mistral)
+        │                                 │                            └─ ChatOpenAI    (API Thaura)
         │                                 │
         ├─► AgendaEventSource             │                   ← EXTRACTION
         │     ├─ ApiAgendaEventSource     │                      (appel web)
@@ -191,7 +194,7 @@ Dans `.env` (≈ `application.properties`) :
 EVENTS_SOURCE=api       # ou file
 EMBEDDER=mistral        # ou ollama
 VECTOR_STORE=faiss      # ou postgres
-LLM=ollama              # ou mistral
+LLM=ollama              # ou mistral, thaura
 ```
 
 `config.py` lit ces valeurs et instancie la bonne classe :
@@ -477,10 +480,21 @@ question ──► ChatbotService.ask(question) ──► chat_model.invoke(ques
 ```
 
 - **Seule dépendance : le modèle de chat**, injecté par le constructeur
-  (≈ un `@Service` qui reçoit un `ChatModel` Spring AI). `config.py` crée un
-  `ChatOllama` ou un `ChatMistralAI` selon `LLM=ollama | mistral` ; les deux
-  sont des `BaseChatModel` LangChain, avec `temperature=0` pour des réponses
-  stables.
+  (≈ un `@Service` qui reçoit un `ChatModel` Spring AI). `config.py` le
+  choisit selon `LLM` ; tous sont des `BaseChatModel` LangChain :
+
+| `LLM=` | Classe LangChain | Paquet | Modèle | Clé |
+|---|---|---|---|---|
+| `ollama` | `ChatOllama` | `langchain-ollama` | `OLLAMA_CHAT_MODEL` (`qwen2.5:7b`) | aucune (serveur local) |
+| `mistral` | `ChatMistralAI` | `langchain-mistralai` | `MISTRAL_CHAT_MODEL` (`mistral-small-latest`) | `MISTRAL_API_KEY` |
+| `thaura` | `ChatOpenAI` | `langchain-openai` | `THAURA_CHAT_MODEL` (`thaura`, seul modèle proposé) | `THAURA_API_KEY` |
+
+- **Thaura passe par le client OpenAI.** Son API est compatible OpenAI : on
+  réutilise `ChatOpenAI` en changeant seulement l'URL
+  (`THAURA_BASE_URL`, défaut `https://backend.thaura.ai/v1`). C'est
+  l'équivalent de Spring AI `OpenAiChatModel` avec `spring.ai.openai.base-url`.
+- **`temperature=0`** pour Ollama et Mistral (réponses stables). Pas pour
+  Thaura : son API accepte le paramètre mais ne l'applique pas.
 - **`invoke(question)`** accepte un simple texte (LangChain en fait un message
   « humain ») et renvoie un `AIMessage` ; `.content` est le texte du LLM.
 - **Question vide** → `ValueError`, sans appeler le LLM.
@@ -592,13 +606,13 @@ Les tests reprennent l'arborescence du code (comme `src/test/java`) :
 | service | `service/test_indexing_service.py` | orchestration, vidage, lots, source vide (tout en faux) |
 | | `service/test_search_service.py` | délégation ; + un scénario complet index → recherche avec FAISS en mémoire |
 | | `service/test_chatbot_service.py` | faux LLM (`RecordingChatModel`) : la question part telle quelle, la réponse revient telle quelle, question vide refusée sans appel au LLM |
-| | `service/test_chatbot_service_integration.py` | 1 test d'intégration avec Ollama (qwen2.5:7b) : le LLM répond « Paris » à une question simple |
+| | `service/test_chatbot_service_integration.py` | 2 tests d'intégration, Ollama (qwen2.5:7b) et Thaura (ignoré sans `THAURA_API_KEY`) : le LLM répond « Paris » à une question simple |
 | évaluation | `evaluation/test_metrics.py` | cosinus, normalisation du texte, correspondance exacte |
 | | `evaluation/test_dataset_loader.py` | lecture du JSON ; le vrai `tests/evaluation/dataset.json` est valide |
 | | `evaluation/test_report.py` | moyennes, contenu du CSV |
 | | `evaluation/test_evaluation_service.py` | faux chatbot : chaque question est posée et notée |
 | | `evaluation/test_chatbot_evaluation.py` | l'évaluation réelle (marqueur `evaluation`, lancée à la demande) |
-| config | `test_config.py` | bon paramètre → bonne implémentation (embedder, base, LLM) ; config invalide → erreur |
+| config | `test_config.py` | bon paramètre → bonne implémentation (embedder, base, LLM dont Thaura via `ChatOpenAI`) ; config invalide ou clé absente → erreur |
 | CLI | `test_main.py` | commandes `index`, `search`, `export`, `ask` |
 
 ### Tests de contrat du stockage
@@ -622,7 +636,7 @@ Ces fichiers viennent d'un vrai appel, simplifiés et anonymisés : voir
 ### Résultats
 
 ```
-uv run pytest -v                 → 156 passed, 17 deselected
+uv run pytest -v                 → 158 passed, 18 deselected
 ```
 
 Tests d'intégration (`uv run pytest -m integration -v`) :
@@ -633,6 +647,8 @@ Tests d'intégration (`uv run pytest -m integration -v`) :
   peinture », sans mot commun ;
 - ✅ chatbot passe-plat avec Ollama (qwen2.5:7b) : « Quelle est la capitale de
   la France ? » → « Paris » ;
+- chatbot passe-plat avec Thaura : pas encore lancé (ajouter `THAURA_API_KEY`
+  au `.env`) ;
 - ❌ vraie API Mistral : `402 Payment Required`, le compte n'a plus de crédit.
   Le test passera avec un compte approvisionné.
 

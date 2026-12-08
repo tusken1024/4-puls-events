@@ -10,7 +10,7 @@ sans toucher au code :
     EVENTS_SOURCE=api | file
     EMBEDDER=mistral | ollama
     VECTOR_STORE=faiss | postgres
-    LLM=mistral | ollama
+    LLM=mistral | ollama | thaura
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from dotenv import load_dotenv
 from langchain_core.language_models import BaseChatModel
 from langchain_mistralai import ChatMistralAI
 from langchain_ollama import ChatOllama
+from langchain_openai import ChatOpenAI
 
 from puls_events.chunking import Chunker, RecursiveTextChunker
 from puls_events.embedding import Embedder, MistralEmbedder, OllamaEmbedder
@@ -53,9 +54,12 @@ class Settings:
     ollama_dimension: int = 1024  # doit correspondre au modèle Ollama choisi
 
     # LLM qui rédige les réponses du chatbot (indépendant de l'embedder).
-    llm: str = "ollama"  # "mistral" ou "ollama"
+    llm: str = "ollama"  # "mistral", "ollama" ou "thaura"
     mistral_chat_model: str = "mistral-small-latest"  # modèle de la plateforme Mistral
     ollama_chat_model: str = "qwen2.5:7b"  # modèle installé avec `ollama pull`
+    thaura_api_key: str = ""
+    thaura_base_url: str = "https://backend.thaura.ai/v1"  # API compatible OpenAI
+    thaura_chat_model: str = "thaura"  # seul modèle de chat proposé par Thaura
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -83,6 +87,9 @@ class Settings:
             llm=os.getenv("LLM", default.llm),
             mistral_chat_model=os.getenv("MISTRAL_CHAT_MODEL", default.mistral_chat_model),
             ollama_chat_model=os.getenv("OLLAMA_CHAT_MODEL", default.ollama_chat_model),
+            thaura_api_key=os.getenv("THAURA_API_KEY", default.thaura_api_key),
+            thaura_base_url=os.getenv("THAURA_BASE_URL", default.thaura_base_url),
+            thaura_chat_model=os.getenv("THAURA_CHAT_MODEL", default.thaura_chat_model),
         )
 
 
@@ -167,11 +174,11 @@ def create_search_service(settings: Settings) -> SearchService:
 def create_chat_model(settings: Settings) -> BaseChatModel:
     """Le modèle de chat LangChain qui rédige les réponses.
 
-    ``BaseChatModel`` est l'interface commune de LangChain : ``ChatMistralAI``
-    et ``ChatOllama`` s'utilisent de la même façon dans le chatbot.
+    ``BaseChatModel`` est l'interface commune de LangChain : ``ChatMistralAI``,
+    ``ChatOllama`` et ``ChatOpenAI`` s'utilisent de la même façon dans le chatbot.
     temperature=0 : réponses les plus stables possible (peu de « créativité »),
     ce qu'on veut pour des réponses factuelles et pour l'évaluation.
-    Aucune des deux constructions ne fait d'appel réseau.
+    Aucune de ces constructions ne fait d'appel réseau.
     """
     match settings.llm:
         case "mistral":
@@ -180,8 +187,20 @@ def create_chat_model(settings: Settings) -> BaseChatModel:
             return ChatMistralAI(model=settings.mistral_chat_model, api_key=settings.mistral_api_key, temperature=0)
         case "ollama":
             return ChatOllama(model=settings.ollama_chat_model, base_url=settings.ollama_base_url, temperature=0)
+        case "thaura":
+            if not settings.thaura_api_key:
+                raise ValueError("THAURA_API_KEY manquante (fichier .env)")
+            # Thaura expose une API compatible OpenAI : on réutilise le client
+            # OpenAI de LangChain en changeant seulement l'URL (≈ Spring AI
+            # ``OpenAiChatModel`` avec ``spring.ai.openai.base-url``).
+            # Pas de temperature : Thaura l'accepte mais ne l'applique pas.
+            return ChatOpenAI(
+                model=settings.thaura_chat_model,
+                base_url=settings.thaura_base_url,
+                api_key=settings.thaura_api_key,
+            )
         case other:
-            raise ValueError(f"LLM inconnu : {other!r} (attendu : mistral, ollama)")
+            raise ValueError(f"LLM inconnu : {other!r} (attendu : mistral, ollama, thaura)")
 
 
 def create_chatbot_service(settings: Settings) -> ChatbotService:
