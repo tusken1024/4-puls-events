@@ -8,11 +8,11 @@ revient telle quelle. Le test avec un vrai LLM est dans
 import pytest
 
 from puls_events.service import ChatbotService
-from tests.fakes import RecordingChatModel
+from tests.fakes import FakeRecordingChatModel
 
 
 def test_ask_returns_llm_answer():
-    chat_model = RecordingChatModel(responses=["Bonjour !"])
+    chat_model = FakeRecordingChatModel(responses=["Bonjour !"])
     chatbot = ChatbotService(chat_model)
 
     answer = chatbot.ask("Salut ?")
@@ -21,7 +21,7 @@ def test_ask_returns_llm_answer():
 
 
 def test_ask_sends_question_unchanged_to_llm():
-    chat_model = RecordingChatModel(responses=["..."])
+    chat_model = FakeRecordingChatModel(responses=["..."])
     chatbot = ChatbotService(chat_model)
 
     chatbot.ask("Un concert de jazz ce week-end ?")
@@ -31,7 +31,7 @@ def test_ask_sends_question_unchanged_to_llm():
 
 
 def test_each_question_gets_its_own_answer():
-    chat_model = RecordingChatModel(responses=["réponse 1", "réponse 2"])
+    chat_model = FakeRecordingChatModel(responses=["réponse 1", "réponse 2"])
     chatbot = ChatbotService(chat_model)
 
     assert chatbot.ask("question 1") == "réponse 1"
@@ -41,7 +41,7 @@ def test_each_question_gets_its_own_answer():
 
 @pytest.mark.parametrize("question", ["", "   "])
 def test_empty_question_is_rejected_without_calling_llm(question):
-    chat_model = RecordingChatModel(responses=["..."])
+    chat_model = FakeRecordingChatModel(responses=["..."])
     chatbot = ChatbotService(chat_model)
 
     with pytest.raises(ValueError, match="vide"):

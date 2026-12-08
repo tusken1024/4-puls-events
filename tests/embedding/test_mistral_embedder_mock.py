@@ -1,12 +1,12 @@
 """Tests UNITAIRES de ``MistralEmbedder``.
 
-Un faux modèle LangChain (``RecordingEmbeddings``) remplace l'API Mistral :
+Un faux modèle LangChain (``FakeRecordingEmbeddings``) remplace l'API Mistral :
 aucun appel réseau. Le test sur la vraie API est dans
 ``test_mistral_embedder_integration.py``.
 """
 
 from puls_events.embedding import MISTRAL_EMBED_DIMENSION, Embedder, MistralEmbedder
-from tests.fakes import RecordingEmbeddings
+from tests.fakes import FakeRecordingEmbeddings
 
 
 def test_is_an_embedder():
@@ -21,7 +21,7 @@ def test_dimension_is_mistral_embed_size():
 
 
 def test_embed_documents_delegates_to_langchain_client():
-    client = RecordingEmbeddings()
+    client = FakeRecordingEmbeddings()
     embedder = MistralEmbedder(api_key="fausse-cle", client=client)
 
     vectors = embedder.embed_documents(["abc", "de"])
@@ -31,7 +31,7 @@ def test_embed_documents_delegates_to_langchain_client():
 
 
 def test_embed_query_delegates_to_langchain_client():
-    client = RecordingEmbeddings()
+    client = FakeRecordingEmbeddings()
     embedder = MistralEmbedder(api_key="fausse-cle", client=client)
 
     vector = embedder.embed_query("Quels concerts ?")
@@ -41,7 +41,7 @@ def test_embed_query_delegates_to_langchain_client():
 
 
 def test_empty_list_does_not_call_api():
-    client = RecordingEmbeddings()
+    client = FakeRecordingEmbeddings()
     embedder = MistralEmbedder(api_key="fausse-cle", client=client)
 
     vectors = embedder.embed_documents([])

@@ -527,7 +527,7 @@ Les tests reprennent l'arborescence du code (comme `src/test/java`) :
 | | `storage/test_postgres_vector_store.py` | SQL et paramètres envoyés, avec une fausse connexion |
 | service | `service/test_indexing_service.py` | orchestration, vidage, lots, source vide (tout en faux) |
 | | `service/test_search_service.py` | délégation ; + un scénario complet index → recherche avec FAISS en mémoire |
-| | `service/test_chatbot_service.py` | faux LLM (`RecordingChatModel`) : la question part telle quelle, la réponse revient telle quelle, question vide refusée sans appel au LLM |
+| | `service/test_chatbot_service.py` | faux LLM (`FakeRecordingChatModel`) : la question part telle quelle, la réponse revient telle quelle, question vide refusée sans appel au LLM |
 | | `service/test_chatbot_service_integration.py` | 2 tests d'intégration, Ollama (qwen2.5:7b) et Thaura (ignoré sans `THAURA_API_KEY`) : le LLM répond « Paris » à une question simple |
 | config | `test_config.py` | bon paramètre → bonne implémentation (embedder, base, LLM dont Thaura via `ChatOpenAI`) ; config invalide ou clé absente → erreur |
 | CLI | `test_main.py` | commandes `index`, `search`, `export`, `ask` |

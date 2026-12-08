@@ -1,12 +1,12 @@
 """Tests UNITAIRES de ``OllamaEmbedder``.
 
-Un faux modèle LangChain (``RecordingEmbeddings``) remplace le serveur Ollama :
+Un faux modèle LangChain (``FakeRecordingEmbeddings``) remplace le serveur Ollama :
 aucun appel réseau. Le test sur le vrai serveur est dans
 ``test_ollama_embedder_integration.py``.
 """
 
 from puls_events.embedding import Embedder, OllamaEmbedder
-from tests.fakes import RecordingEmbeddings
+from tests.fakes import FakeRecordingEmbeddings
 
 
 def test_is_an_embedder():
@@ -14,19 +14,19 @@ def test_is_an_embedder():
 
 
 def test_dimension_defaults_to_bge_m3():
-    embedder = OllamaEmbedder(client=RecordingEmbeddings())
+    embedder = OllamaEmbedder(client=FakeRecordingEmbeddings())
 
     assert embedder.dimension() == 1024
 
 
 def test_dimension_is_configurable():
-    embedder = OllamaEmbedder(model="nomic-embed-text", dimension=768, client=RecordingEmbeddings())
+    embedder = OllamaEmbedder(model="nomic-embed-text", dimension=768, client=FakeRecordingEmbeddings())
 
     assert embedder.dimension() == 768
 
 
 def test_embed_documents_delegates_to_langchain_client():
-    client = RecordingEmbeddings()
+    client = FakeRecordingEmbeddings()
     embedder = OllamaEmbedder(client=client)
 
     vectors = embedder.embed_documents(["abc", "de"])
@@ -36,7 +36,7 @@ def test_embed_documents_delegates_to_langchain_client():
 
 
 def test_embed_query_delegates_to_langchain_client():
-    client = RecordingEmbeddings()
+    client = FakeRecordingEmbeddings()
     embedder = OllamaEmbedder(client=client)
 
     vector = embedder.embed_query("jazz")
@@ -46,7 +46,7 @@ def test_embed_query_delegates_to_langchain_client():
 
 
 def test_empty_list_does_not_call_server():
-    client = RecordingEmbeddings()
+    client = FakeRecordingEmbeddings()
     embedder = OllamaEmbedder(client=client)
 
     vectors = embedder.embed_documents([])

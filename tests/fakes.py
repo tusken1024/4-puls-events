@@ -1,8 +1,7 @@
-"""Faux objets (test doubles) réutilisés par plusieurs fichiers de test.
+"""Faux objets réutilisés par plusieurs fichiers de test.
 
 Ils sont écrits à la main, sans librairie de mock. Chaque faux implémente la MÊME interface que la vraie classe : on peut donc
-l'injecter partout où l'interface est attendue. C'est tout l'intérêt d'avoir
-des interfaces entre les couches.
+l'injecter partout où l'interface est attendue.
 """
 
 from __future__ import annotations
@@ -28,7 +27,6 @@ class FakeAgendaEventSource(AgendaEventSource):
         self.events = events
 
     def fetch_events(self) -> Iterator[AgendaEvent]:
-        # iter(liste) renvoie un itérateur sur la liste, comme une vraie source.
         return iter(self.events)
 
 
@@ -99,7 +97,7 @@ class FakeVectorStore(VectorStore):
         self.vectors.clear()
 
 
-class RecordingEmbeddings(Embeddings):
+class FakeRecordingEmbeddings(Embeddings):
     """Faux modèle LANGCHAIN (pas notre interface Embedder) : remplace
     MistralAIEmbeddings ou OllamaEmbeddings dans les tests de nos embedders.
 
@@ -123,14 +121,14 @@ class RecordingEmbeddings(Embeddings):
         return [float(len(text)), 0.0]
 
 
-class RecordingChatModel(FakeListChatModel):
+class FakeRecordingChatModel(FakeListChatModel):
     """Faux modèle de chat LANGCHAIN : remplace ChatMistralAI ou ChatOllama.
 
     ``FakeListChatModel`` (fourni par LangChain) renvoie, dans l'ordre, les
     réponses de la liste ``responses``. On ajoute la trace des prompts reçus,
     pour vérifier ce que le chatbot envoie au LLM.
 
-    Usage : ``RecordingChatModel(responses=["réponse 1", "réponse 2"])``.
+    Usage : ``FakeRecordingChatModel(responses=["réponse 1", "réponse 2"])``.
     """
 
     # Les modèles LangChain sont des classes *pydantic* : leurs attributs se
