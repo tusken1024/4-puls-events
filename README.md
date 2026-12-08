@@ -47,7 +47,7 @@ uv run pytest -v
 Pour PostgreSQL et les tests d'intégration (réseau + base) :
 
 ```bash
-docker compose up -d
+docker compose up -d postgres
 ```
 
 ```bash
@@ -89,7 +89,8 @@ Puis ouvrir http://127.0.0.1:8000/docs pour tester l'API dans le navigateur.
 | `uv run 4-puls-events search "…"` | recherche sémantique (chunks bruts) | — |
 | `uv run 4-puls-events ask "…"` | recherche les événements proches, puis le LLM rédige la réponse (RAG) ; affiche la réponse et ses sources | — |
 | `uv run 4-puls-events serve` | démarre l'API REST sur http://127.0.0.1:8000 (`--host`, `--port`) | `mvn spring-boot:run` |
-| `docker compose up -d` | PostgreSQL + pgvector | idem |
+| `docker compose up -d postgres` | PostgreSQL + pgvector | idem |
+| `docker compose up -d --build api` | API REST dans un conteneur (voir §11) | `docker run` de l'image Spring Boot |
 
 ---
 
@@ -628,6 +629,57 @@ curl -X POST http://127.0.0.1:8000/ask \
 > autres requêtes. Un `async def` qui appellerait ce code bloquant figerait
 > tout le serveur pendant l'attente.
 
+### Lancer l'API dans Docker
+
+L'image est décrite par le `Dockerfile` (≈ une image construite avec Jib ou
+`spring-boot:build-image`), et le service `api` du `docker-compose.yml` la
+lance avec la bonne configuration.
+
+```bash
+uv run 4-puls-events index                 # une fois, sur l'hôte : remplit data/faiss/
+```
+
+```bash
+docker compose up -d --build api           # construit l'image et démarre l'API
+```
+
+```bash
+curl http://localhost:8000/health          # {"status":"ok"}
+```
+
+```bash
+docker compose logs -f api                 # logs d'uvicorn
+```
+
+**Construction en deux étapes (multi-stage build)** :
+1. `builder` : `uv sync --locked --no-dev` installe les dépendances figées par
+   `uv.lock` (sans pytest ni ragas) puis le projet dans `/app/.venv` ;
+2. image finale : `python:3.12-slim` + ce `.venv` uniquement (≈ copier le
+   *fat jar* dans une image JRE). Ni uv, ni sources, ni tests.
+
+Les dépendances sont installées **avant** la copie du code : tant que
+`pyproject.toml` et `uv.lock` ne changent pas, Docker réutilise cette couche et
+une reconstruction après une modification du code prend quelques secondes.
+
+**Configuration du conteneur :**
+
+| Élément | Choix | Pourquoi |
+|---|---|---|
+| Variables | `env_file: .env` (facultatif) | mêmes réglages qu'en local (`LLM`, `EMBEDDER`, clés) ; `.env` n'est **jamais** copié dans l'image (`.dockerignore`) |
+| Données | `./data` monté en lecture seule dans `/app/data` | l'index FAISS est construit sur l'hôte ; l'image ne contient pas de données |
+| Réseau | `network_mode: host` | Ollama n'écoute que sur `127.0.0.1` : avec le réseau de l'hôte, `localhost:11434` (Ollama) et `localhost:5432` (PostgreSQL) restent valables dans le conteneur |
+| Utilisateur | `app` (non root) | bonne pratique de sécurité |
+| Supervision | `HEALTHCHECK` sur `GET /health` | `docker ps` affiche `healthy` / `unhealthy` |
+
+> **Limites** : `network_mode: host` ne fonctionne simplement que sous Linux.
+> Sous macOS / Windows, remplacer par `ports: ["8000:8000"]` et
+> `OLLAMA_BASE_URL=http://host.docker.internal:11434`. Avec `LLM=mistral` ou
+> `LLM=thaura` et `EMBEDDER=mistral`, Ollama n'est pas nécessaire. Sans index
+> dans `data/faiss/`, l'API démarre mais répond « aucun événement trouvé ».
+> Le port 8000 de l'hôte doit être libre : arrêter un `uv run 4-puls-events
+> serve` local avant `docker compose up api`, sinon le conteneur redémarre en
+> boucle (`address already in use` dans les logs).
+
 ---
 
 ## 12. Tests
@@ -758,6 +810,5 @@ Tests d'intégration (`uv run pytest -m integration -v`) :
    (fidélité au contexte, pertinence des événements retrouvés…).
 3. **Filtres extraits de la question** (ville, dates, âge) par le LLM avant la
    recherche, si l'évaluation montre des erreurs sur ces critères.
-4. **Image Docker de l'application** : `Dockerfile` et service dans
-   `docker-compose.yml`, pour lancer l'API « clé en main »
-   (`serve --host 0.0.0.0`, supervision par `GET /health`).
+4. **Indexation dans Docker** : lancer aussi `index` dans un conteneur
+   (aujourd'hui l'index est construit sur l'hôte et monté en lecture seule).

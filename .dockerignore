@@ -1,0 +1,21 @@
+# Fichiers exclus du contexte de construction Docker (non envoyés au démon).
+
+# Environnement local et caches
+.venv
+**/__pycache__
+.pytest_cache
+.ruff_cache
+
+# Outils et dépôt
+.git
+.idea
+.claude
+
+# Secrets : les variables sont fournies au lancement (env_file du compose)
+.env
+
+# Données : montées en volume au lancement, pas copiées dans l'image
+data
+
+# Les tests ne sont pas exécutés dans l'image
+tests
