@@ -7,9 +7,6 @@
 
 ``argparse`` (bibliothèque standard) analyse les arguments de la ligne de
 commande et génère l'aide (``--help``) automatiquement.
-
-L'évaluation du chatbot n'est pas une commande : c'est du code de test
-(``tests/evaluation/``), lancé par ``uv run pytest -m evaluation -s``.
 """
 
 from __future__ import annotations

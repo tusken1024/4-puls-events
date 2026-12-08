@@ -177,7 +177,7 @@ def create_chat_model(settings: Settings) -> BaseChatModel:
     ``BaseChatModel`` est l'interface commune de LangChain : ``ChatMistralAI``,
     ``ChatOllama`` et ``ChatOpenAI`` s'utilisent de la même façon dans le chatbot.
     temperature=0 : réponses les plus stables possible (peu de « créativité »),
-    ce qu'on veut pour des réponses factuelles et pour l'évaluation.
+    ce qu'on veut pour des réponses factuelles.
     Aucune de ces constructions ne fait d'appel réseau.
     """
     match settings.llm:

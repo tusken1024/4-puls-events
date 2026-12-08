@@ -51,7 +51,7 @@ module-root = ""
 dev = [
     "httpx>=0.29.0",
     "pytest>=9.2.0",
-    "ragas>=0.4.4",
+    "ragas>=0.4.4",  # évaluation du chatbot (RAG), à implémenter plus tard
     "responses>=0.26.3",
 ]
 
@@ -59,13 +59,11 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # Options ajoutées à chaque lancement : exclut les tests marqués
-# `integration` et `evaluation` (≈ <excludedGroups>integration,evaluation</excludedGroups>).
-# `uv run pytest -m integration` ou `-m evaluation` les sélectionne
-# (le dernier -m l'emporte).
-addopts = "-m 'not integration and not evaluation'"
+# `integration` (≈ <excludedGroups>integration</excludedGroups>).
+# `uv run pytest -m integration` les sélectionne (le dernier -m l'emporte).
+addopts = "-m 'not integration'"
 # Déclaration des étiquettes autorisées (≈ @Tag) ; une étiquette non déclarée
 # provoque un avertissement.
 markers = [
-    "integration: appelle la vraie API OpenDataSoft (réseau requis)",
-    "evaluation: évalue le vrai chatbot sur tests/evaluation/dataset.json (base indexée + modèles requis)",
+    "integration: appelle un vrai service externe (API, base PostgreSQL, LLM…)",
 ]

@@ -72,17 +72,12 @@ uv run 4-puls-events search "un concert de jazz ce week-end ?"
 uv run 4-puls-events ask "Je cherche un concert pour ce week-end en Essonne"
 ```
 
-```bash
-uv run pytest -m evaluation -s
-```
-
 | Commande | Rôle | Équivalent Maven / Spring |
 |---|---|---|
 | `uv sync` | crée `.venv/` et installe les dépendances du lockfile | `mvn dependency:resolve` |
 | `uv add psycopg` / `uv add --dev responses` | ajoute une dépendance (prod / test) | `<dependency>` / `<scope>test</scope>` |
 | `uv run pytest` | tests unitaires | `mvn test` |
 | `uv run pytest -m integration` | tests d'intégration | `mvn verify -Dgroups=integration` |
-| `uv run pytest -m evaluation -s` | évalue le chatbot sur `tests/evaluation/dataset.json` → `data/evaluation/results.csv` | `mvn verify -Pevaluation` (profil dédié) |
 | `uv run 4-puls-events export` | API → `data/events.json` | — |
 | `uv run 4-puls-events index` | source → chunks → vecteurs → base | un `CommandLineRunner` |
 | `uv run 4-puls-events search "…"` | recherche sémantique (chunks bruts) | — |
@@ -175,15 +170,6 @@ puls_events/                                    ≈ com.example.pulsevents
 │   ├── indexing_service.py                     IndexingService
 │   ├── search_service.py                       SearchService
 │   └── chatbot_service.py                      ChatbotService (passe-plat vers le LLM)
-
-tests/evaluation/                               ≈ src/test/java : code de TEST, absent du paquet livré
-├── dataset.json                                questions annotées (≈ src/test/resources)
-├── model/evaluation_*.py                       EvaluationCase, EvaluationDataset, EvaluationResult, EvaluationSummary
-├── dataset_loader.py                           lecture de dataset.json
-├── metrics.py                                  similarité, correspondance exacte
-├── report.py                                   moyennes + CSV pour le classement manuel
-├── evaluation_service.py                       EvaluationService (questions de test → scores)
-└── test_chatbot_evaluation.py                  l'évaluation réelle (marqueur `evaluation`)
 ```
 
 ### Changer d'implémentation sans toucher au code
@@ -501,71 +487,7 @@ question ──► ChatbotService.ask(question) ──► chat_model.invoke(ques
 
 ---
 
-## 11. Évaluation du chatbot
-
-Une réponse est **correcte** si elle a le même sens et contient les mêmes
-informations que la réponse annotée par un humain.
-
-**Où se trouve le code** : l'évaluation sert à mesurer la qualité, elle ne
-fait pas partie de l'application. Tout son code est donc sous
-[tests/evaluation/](tests/evaluation/) (≈ `src/test/java` : jamais embarqué
-dans le jar). `pyproject.toml` ne construit que le package `puls_events` :
-rien de l'évaluation n'est livré. Elle réutilise les fabriques de `config.py`
-pour assembler le vrai chatbot (≈ une `@TestConfiguration`).
-
-**Lancement** : c'est un test pytest marqué `evaluation`, exclu par défaut
-comme les tests d'intégration (≈ `@Tag("evaluation")` + profil Maven dédié).
-Il faut les modèles du `.env` disponibles (`LLM` pour les réponses,
-`EMBEDDER` pour la similarité) :
-
-```bash
-uv run pytest -m evaluation -s
-```
-
-`-s` affiche les `print` du test (pytest les masque sinon, ≈ la sortie
-console capturée par Surefire). Ce test ne juge pas la qualité : il vérifie
-seulement que chaque question a une réponse, et produit la mesure.
-
-**Le jeu de test** : [tests/evaluation/dataset.json](tests/evaluation/dataset.json), avec
-12 questions construites à partir de vrais événements à venir de l'index.
-Chaque question a une réponse de référence rédigée à la main et la liste des
-`uid` d'événements attendus. Il couvre plusieurs scénarios :
-- dates (« ce week-end », « dimanche prochain ») ;
-- genre musical, public (tout-petits, bébés), lieu précis ;
-- question sur un événement précis (« Quand a lieu le concert de Ladaniva ? ») ;
-- robustesse : question hors sujet et événement déjà passé, qui ne doivent
-  donner aucune recommandation.
-
-Les réponses de référence ont été rédigées pour la `reference_date`
-(2026-12-07) : « ce week-end » y désigne les 12 et 13 décembre 2026. Le
-chatbot actuel ne connaît ni la base ni la date : il ne peut pas retrouver ces
-événements, et les scores sont donc attendus faibles tant que la recherche
-n'est pas reconnectée. Les `uid` attendus sont conservés dans le jeu (et
-recopiés dans le CSV) pour la relecture.
-
-**Les métriques** (`tests/evaluation/metrics.py`) :
-
-| Métrique | Calcul | Ce qu'elle mesure |
-|---|---|---|
-| Similarité | cosinus entre les embeddings (bge-m3) de la réponse et de la référence | le sens, même avec d'autres mots |
-| Correspondance exacte | mêmes mots, sans tenir compte des majuscules, des accents et de la ponctuation | très stricte : une réponse rédigée librement par un LLM n'y arrive presque jamais |
-| Classement manuel | colonne `classement_manuel` du CSV, à remplir par un humain | correcte / partiellement correcte / incorrecte |
-
-```
-tests/evaluation/dataset.json ─► EvaluationService ─► ChatbotService.ask
-                                          │
-                                          ├─► metrics : similarité, exact match
-                                          ▼
-                          data/evaluation/results.csv + moyennes affichées
-```
-
-**Résultats** : à mesurer à nouveau avec le chatbot passe-plat. Les premiers
-résultats (version RAG, avant simplification) restent consultables dans
-l'historique git (commit `4374bd1`).
-
----
-
-## 12. Tests
+## 11. Tests
 
 | pytest | JUnit 5 / Spring |
 |---|---|
@@ -573,7 +495,7 @@ l'historique git (commit `4374bd1`).
 | `assert a == b` | `assertEquals` / AssertJ (pytest affiche un diff détaillé) |
 | `with pytest.raises(X, match="…"):` | `assertThrows(X.class, …)` + message |
 | `@pytest.mark.parametrize` | `@ParameterizedTest` + `@CsvSource` |
-| `@pytest.mark.integration` / `evaluation` + `addopts = "-m 'not integration and not evaluation'"` | `@Tag("integration")` + `<excludedGroups>` |
+| `@pytest.mark.integration` + `addopts = "-m 'not integration'"` | `@Tag("integration")` + `<excludedGroups>` |
 | `@pytest.fixture` (injectée par nom de paramètre) | `@BeforeEach` / champ `@Autowired` |
 | fixture avec `params=[...]` | classe de test abstraite + une sous-classe par implémentation |
 | `conftest.py` | `@TestConfiguration` / classe de base de test |
@@ -607,11 +529,6 @@ Les tests reprennent l'arborescence du code (comme `src/test/java`) :
 | | `service/test_search_service.py` | délégation ; + un scénario complet index → recherche avec FAISS en mémoire |
 | | `service/test_chatbot_service.py` | faux LLM (`RecordingChatModel`) : la question part telle quelle, la réponse revient telle quelle, question vide refusée sans appel au LLM |
 | | `service/test_chatbot_service_integration.py` | 2 tests d'intégration, Ollama (qwen2.5:7b) et Thaura (ignoré sans `THAURA_API_KEY`) : le LLM répond « Paris » à une question simple |
-| évaluation | `evaluation/test_metrics.py` | cosinus, normalisation du texte, correspondance exacte |
-| | `evaluation/test_dataset_loader.py` | lecture du JSON ; le vrai `tests/evaluation/dataset.json` est valide |
-| | `evaluation/test_report.py` | moyennes, contenu du CSV |
-| | `evaluation/test_evaluation_service.py` | faux chatbot : chaque question est posée et notée |
-| | `evaluation/test_chatbot_evaluation.py` | l'évaluation réelle (marqueur `evaluation`, lancée à la demande) |
 | config | `test_config.py` | bon paramètre → bonne implémentation (embedder, base, LLM dont Thaura via `ChatOpenAI`) ; config invalide ou clé absente → erreur |
 | CLI | `test_main.py` | commandes `index`, `search`, `export`, `ask` |
 
@@ -636,7 +553,7 @@ Ces fichiers viennent d'un vrai appel, simplifiés et anonymisés : voir
 ### Résultats
 
 ```
-uv run pytest -v                 → 158 passed, 18 deselected
+uv run pytest -v                 → 142 passed, 17 deselected
 ```
 
 Tests d'intégration (`uv run pytest -m integration -v`) :
@@ -647,14 +564,15 @@ Tests d'intégration (`uv run pytest -m integration -v`) :
   peinture », sans mot commun ;
 - ✅ chatbot passe-plat avec Ollama (qwen2.5:7b) : « Quelle est la capitale de
   la France ? » → « Paris » ;
-- chatbot passe-plat avec Thaura : pas encore lancé (ajouter `THAURA_API_KEY`
-  au `.env`) ;
+- ✅ chatbot passe-plat avec Thaura : « Quelle est la capitale de la France ? »
+  → « Paris » ; `LLM=thaura uv run 4-puls-events ask "Bonjour, qui es-tu ?"`
+  → « Je suis Thaura, une assistante IA éthique… » ;
 - ❌ vraie API Mistral : `402 Payment Required`, le compte n'a plus de crédit.
   Le test passera avec un compte approvisionné.
 
 ---
 
-## 13. Antisèche Python pour dev Java
+## 12. Antisèche Python pour dev Java
 
 | Python | Java |
 |---|---|
@@ -687,11 +605,13 @@ Tests d'intégration (`uv run pytest -m integration -v`) :
 
 ---
 
-## 14. Prochaines étapes
+## 13. Prochaines étapes
 
 1. **Reconnecter le chatbot à la recherche** (RAG) : contexte des événements
    trouvés dans le prompt, date du jour, événements passés écartés.
-2. **Relire le jeu de test** et remplir le classement manuel du CSV.
+2. **Évaluer le chatbot avec [Ragas](https://docs.ragas.io/)** (déjà en
+   dépendance de dev) : jeu de questions annotées, métriques de RAG
+   (fidélité au contexte, pertinence des événements retrouvés…).
 3. **Filtres extraits de la question** (ville, dates, âge) par le LLM avant la
    recherche, si l'évaluation montre des erreurs sur ces critères.
 4. **API FastAPI** (≈ `@RestController`) pour poser des questions.
