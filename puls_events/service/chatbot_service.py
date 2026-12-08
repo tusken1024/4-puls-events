@@ -16,8 +16,8 @@ class ChatbotService:
     """Pose une question au LLM et renvoie sa réponse texte."""
 
     def __init__(self, chat_model: BaseChatModel) -> None:
-        # ``BaseChatModel`` : interface commune de LangChain (≈ ``ChatModel``
-        # de Spring AI), implémentée par ``ChatMistralAI`` et ``ChatOllama``.
+        # ``BaseChatModel`` : interface commune des modèles de chat LangChain,
+        # implémentée par ``ChatMistralAI``, ``ChatOllama`` et ``ChatOpenAI``.
         self._chat_model = chat_model
 
     def ask(self, question: str) -> str:

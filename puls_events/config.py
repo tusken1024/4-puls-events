@@ -191,8 +191,7 @@ def create_chat_model(settings: Settings) -> BaseChatModel:
             if not settings.thaura_api_key:
                 raise ValueError("THAURA_API_KEY manquante (fichier .env)")
             # Thaura expose une API compatible OpenAI : on réutilise le client
-            # OpenAI de LangChain en changeant seulement l'URL (≈ Spring AI
-            # ``OpenAiChatModel`` avec ``spring.ai.openai.base-url``).
+            # OpenAI de LangChain en changeant seulement l'URL (``base_url``).
             # Pas de temperature : Thaura l'accepte mais ne l'applique pas.
             return ChatOpenAI(
                 model=settings.thaura_chat_model,
