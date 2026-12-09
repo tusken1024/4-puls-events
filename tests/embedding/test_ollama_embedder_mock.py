@@ -1,8 +1,7 @@
 """Tests UNITAIRES de ``OllamaEmbedder``.
 
 Un faux modèle LangChain (``FakeRecordingEmbeddings``) remplace le serveur Ollama :
-aucun appel réseau. Le test sur le vrai serveur est dans
-``test_ollama_embedder_integration.py``.
+aucun appel réseau.
 """
 
 from puls_events.embedding import Embedder, OllamaEmbedder

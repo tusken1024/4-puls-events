@@ -1,8 +1,7 @@
 """Tests UNITAIRES de ``MistralEmbedder``.
 
 Un faux modèle LangChain (``FakeRecordingEmbeddings``) remplace l'API Mistral :
-aucun appel réseau. Le test sur la vraie API est dans
-``test_mistral_embedder_integration.py``.
+aucun appel réseau.
 """
 
 from puls_events.embedding import MISTRAL_EMBED_DIMENSION, Embedder, MistralEmbedder

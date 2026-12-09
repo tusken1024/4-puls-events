@@ -2,8 +2,6 @@
 
 Réseau et clé requis : le test est ignoré si ``MISTRAL_API_KEY`` est absente du
 ``.env``. Exclu par défaut ; lancement explicite : ``uv run pytest -m integration -v``.
-
-Les tests unitaires (sans réseau) sont dans ``test_mistral_embedder_mock.py``.
 """
 
 import os
@@ -20,7 +18,6 @@ MISTRAL_API_KEY = os.getenv("MISTRAL_API_KEY", "")
 
 
 @pytest.mark.integration
-# skipif : le test est ignoré (et non en échec) quand la clé est absente.
 @pytest.mark.skipif(not MISTRAL_API_KEY, reason="MISTRAL_API_KEY absente du .env")
 def test_real_mistral_api():
     embedder = MistralEmbedder(api_key=MISTRAL_API_KEY)

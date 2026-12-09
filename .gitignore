@@ -12,7 +12,8 @@ wheels/
 # Données générées (export JSON, index FAISS)
 data/
 
-# Secrets locaux (clé Mistral)
+# Secrets locaux (clé API)
 .env
 
+# IDE
 .idea/

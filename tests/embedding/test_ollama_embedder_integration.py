@@ -3,8 +3,6 @@
 Requiert Ollama démarré avec le modèle bge-m3 (``ollama pull bge-m3``) : sinon
 le test est ignoré. Exclu par défaut ; lancement explicite :
 ``uv run pytest -m integration -v``.
-
-Les tests unitaires (sans serveur) sont dans ``test_ollama_embedder_mock.py``.
 """
 
 import json
