@@ -35,51 +35,51 @@ from puls_events.storage import FaissVectorStore, PostgresVectorStore, VectorSto
 
 DEFAULT_POSTGRES_DSN = "postgresql://puls:puls@localhost:5432/puls_events"  # voir docker-compose.yml
 
-# Format des lignes de log (≈ <pattern> d'un appender console Logback) :
+# Format des lignes de log :
 #   2026-12-09 10:42:01 INFO  [puls_events.service.chatbot_service] Question reçue : …
 LOG_FORMAT = "%(asctime)s %(levelname)-5s [%(name)s] %(message)s"
 LOG_DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
-
-# Bibliothèques trop bavardes en INFO (une ligne par requête HTTP…) : on ne
-# garde que leurs avertissements (≈ <logger name="org.hibernate" level="WARN"/>).
-NOISY_LOGGERS = ["httpx", "httpcore", "urllib3", "faiss"]
 
 
 @dataclass(frozen=True)
 class Settings:
     """Tous les paramètres de l'application, avec leur valeur par défaut."""
 
+    # source
     events_source: str = "file"  # "api" (appel web) ou "file" (fichier JSON local)
     events_file_path: Path = Path("data/events.json")
     department: str = "Essonne"
 
+    # store
     vector_store: str = "faiss"  # "faiss" ou "postgres"
     faiss_directory: Path = Path("data/faiss")
     postgres_dsn: str = DEFAULT_POSTGRES_DSN
 
+    # embedder
     embedder: str = "ollama"  # "mistral" ou "ollama"
     mistral_api_key: str = ""
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "bge-m3"
-    ollama_dimension: int = 1024  # doit correspondre au modèle Ollama choisi
+    ollama_dimension: int = 1024
 
-    # LLM qui rédige les réponses du chatbot (indépendant de l'embedder).
+    # llm
     llm: str = "ollama"  # "mistral", "ollama" ou "thaura"
-    mistral_chat_model: str = "mistral-small-latest"  # modèle de la plateforme Mistral
-    ollama_chat_model: str = "qwen2.5:7b"  # modèle installé avec `ollama pull`
+    mistral_chat_model: str = "mistral-small-latest"
+    ollama_chat_model: str = "qwen2.5:7b"
     thaura_api_key: str = ""
     thaura_base_url: str = "https://backend.thaura.ai/v1"  # API compatible OpenAI
-    thaura_chat_model: str = "thaura"  # seul modèle de chat proposé par Thaura
+    thaura_chat_model: str = "thaura"
 
-    log_level: str = "INFO"  # DEBUG, INFO, WARNING ou ERROR (≈ logging.level.root)
+    # log
+    log_level: str = "INFO"
 
     @classmethod
     def from_env(cls) -> Settings:
-        """Lit le fichier ``.env`` puis les variables d'environnement.
+        """Lit les paramètres, par ordre de priorité :
 
-        ``load_dotenv()`` copie le contenu de ``.env`` dans ``os.environ``
-        (sans écraser une variable déjà définie dans le shell).
-        ``os.getenv(nom, défaut)`` renvoie la variable, ou ``défaut`` si elle est absente.
+          1. variable d'environnement du shell ;
+          2. fichier ``.env`` (copié dans l'environnement par ``load_dotenv``) ;
+          3. valeur par défaut, si la variable est absente (une valeur vide n'est pas absente).
         """
         load_dotenv()
         default = cls()  # instance avec toutes les valeurs par défaut
@@ -87,53 +87,44 @@ class Settings:
             events_source=os.getenv("EVENTS_SOURCE", default.events_source),
             events_file_path=Path(os.getenv("EVENTS_FILE_PATH", str(default.events_file_path))),
             department=os.getenv("DEPARTMENT", default.department),
+
             vector_store=os.getenv("VECTOR_STORE", default.vector_store),
             faiss_directory=Path(os.getenv("FAISS_DIRECTORY", str(default.faiss_directory))),
             postgres_dsn=os.getenv("POSTGRES_DSN", default.postgres_dsn),
+
             embedder=os.getenv("EMBEDDER", default.embedder),
             mistral_api_key=os.getenv("MISTRAL_API_KEY", default.mistral_api_key),
             ollama_base_url=os.getenv("OLLAMA_BASE_URL", default.ollama_base_url),
             ollama_model=os.getenv("OLLAMA_MODEL", default.ollama_model),
-            # int(...) : les variables d'environnement sont toujours des chaînes
             ollama_dimension=int(os.getenv("OLLAMA_DIMENSION", str(default.ollama_dimension))),
+
             llm=os.getenv("LLM", default.llm),
             mistral_chat_model=os.getenv("MISTRAL_CHAT_MODEL", default.mistral_chat_model),
             ollama_chat_model=os.getenv("OLLAMA_CHAT_MODEL", default.ollama_chat_model),
             thaura_api_key=os.getenv("THAURA_API_KEY", default.thaura_api_key),
             thaura_base_url=os.getenv("THAURA_BASE_URL", default.thaura_base_url),
             thaura_chat_model=os.getenv("THAURA_CHAT_MODEL", default.thaura_chat_model),
+
             log_level=os.getenv("LOG_LEVEL", default.log_level),
         )
 
 
 def configure_logging(level: str) -> None:
-    """Configure les logs de toute l'application (≈ ``logback.xml``), une fois au démarrage.
-
-    ``logging`` est le module de log de la bibliothèque standard : il joue à la
-    fois le rôle de SLF4J (``logging.getLogger(__name__)`` dans chaque module)
-    et de Logback (niveau, format et sortie, réglés ici).
-
-    ``basicConfig`` règle le logger RACINE : un affichage dans la console
-    (sur la sortie d'erreur, pour ne pas se mélanger aux résultats des
-    commandes affichés par ``print``), avec le format ``LOG_FORMAT``. Les
-    loggers de chaque module héritent de ce réglage, comme dans Logback.
+    """Configure les logs de toute l'application, une fois au démarrage.
     """
     logging.basicConfig(level=level.upper(), format=LOG_FORMAT, datefmt=LOG_DATE_FORMAT)
-    for name in NOISY_LOGGERS:
+
+    # Bibliothèques trop bavardes en INFO (une ligne par requête HTTP…) : on ne
+    # garde que leurs avertissements.
+    noisy_loggers = ["httpx", "httpcore", "urllib3", "faiss"]
+    for name in noisy_loggers:
         logging.getLogger(name).setLevel(logging.WARNING)
-
-
-# =============================================================================
-# Fabriques
-# =============================================================================
 
 
 def create_api_agenda_event_source(settings: Settings) -> ApiAgendaEventSource:
     """La source API, typée avec sa classe CONCRÈTE (et non l'interface).
 
-    Utilisée directement par la commande ``export``, qui a besoin de
-    ``fetch_records()`` : une méthode propre à cette source, hors interface
-    ``AgendaEventSource``.
+    Utilisée directement par la commande ``export``
     """
     return ApiAgendaEventSource(settings.department)
 
@@ -173,10 +164,8 @@ def create_vector_store(settings: Settings, dimension: int) -> VectorStore:
         case "faiss":
             return FaissVectorStore(dimension, settings.faiss_directory)
         case "postgres":
-            # ``lambda: ...`` = fonction sans argument qui ouvre une nouvelle
-            # connexion à chaque appel (pas de pool de connexions).
             store = PostgresVectorStore(lambda: psycopg.connect(settings.postgres_dsn), dimension)
-            store.create_schema()  # crée l'extension et la table au démarrage si besoin
+            store.create_schema()
             return store
         case other:
             raise ValueError(f"VECTOR_STORE inconnu : {other!r} (attendu : faiss, postgres)")
@@ -203,11 +192,6 @@ def create_search_service(settings: Settings) -> SearchService:
 
 def create_chat_model(settings: Settings) -> BaseChatModel:
     """Le modèle de chat LangChain qui rédige les réponses.
-
-    ``BaseChatModel`` est l'interface commune de LangChain : ``ChatMistralAI``,
-    ``ChatOllama`` et ``ChatOpenAI`` s'utilisent de la même façon dans le chatbot.
-    temperature=0 : réponses les plus stables possible (peu de « créativité »),
-    ce qu'on veut pour des réponses factuelles.
     Aucune de ces constructions ne fait d'appel réseau.
     """
     match settings.llm:
@@ -220,9 +204,7 @@ def create_chat_model(settings: Settings) -> BaseChatModel:
         case "thaura":
             if not settings.thaura_api_key:
                 raise ValueError("THAURA_API_KEY manquante (fichier .env)")
-            # Thaura expose une API compatible OpenAI : on réutilise le client
-            # OpenAI de LangChain en changeant seulement l'URL (``base_url``).
-            # Pas de temperature : Thaura l'accepte mais ne l'applique pas.
+            # Thaura expose une API compatible OpenAI
             return ChatOpenAI(
                 model=settings.thaura_chat_model,
                 base_url=settings.thaura_base_url,
@@ -233,8 +215,9 @@ def create_chat_model(settings: Settings) -> BaseChatModel:
 
 
 def create_chatbot_service(settings: Settings) -> ChatbotService:
-    # Le chatbot réutilise le service de recherche (partie « Retrieval » du RAG).
+    search_service = create_search_service(settings)
+    chat_model = create_chat_model(settings)
     return ChatbotService(
-        search_service=create_search_service(settings),
-        chat_model=create_chat_model(settings),
+        search_service=search_service,
+        chat_model=chat_model,
     )

@@ -22,8 +22,8 @@ from puls_events.storage import VectorStore
 
 DEFAULT_BATCH_SIZE = 64  # nombre de chunks vectorisés par appel à l'API d'embedding
 
-# Un logger par module, nommé d'après le module (``__name__``) :
-# ≈ ``private static final Logger log = LoggerFactory.getLogger(Xxx.class);``
+# Un logger par module, nommé d'après le module (``__name__``), par exemple
+# « puls_events.service.chatbot_service » : il apparaît dans chaque ligne de log.
 logger = logging.getLogger(__name__)
 
 
@@ -61,7 +61,7 @@ class IndexingService:
             charge jamais tous les événements d'un coup.
         """
         logger.info("Début de l'indexation complète : la base est vidée")
-        # perf_counter() ≈ System.nanoTime(), mais en secondes (float).
+        # perf_counter() : horloge précise pour mesurer une durée, en secondes.
         start = time.perf_counter()
         self._store.clear()  # réindexation complète : on repart de zéro
 
@@ -77,7 +77,7 @@ class IndexingService:
             if len(batch) >= self._batch_size:
                 chunk_count += self._embed_and_store(batch)
                 batch = []
-                # %s = paramètres du message, comme les {} de SLF4J : le texte
+                # %s = paramètres du message : le texte
                 # n'est construit que si le niveau INFO est actif.
                 logger.info("%s événements lus, %s chunks indexés", event_count, chunk_count)
 

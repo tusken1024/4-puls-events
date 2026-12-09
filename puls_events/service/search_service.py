@@ -14,8 +14,8 @@ from puls_events.storage import VectorStore
 
 DEFAULT_TOP_K = 5
 
-# Un logger par module, nommé d'après le module (``__name__``) :
-# ≈ ``private static final Logger log = LoggerFactory.getLogger(Xxx.class);``
+# Un logger par module, nommé d'après le module (``__name__``), par exemple
+# « puls_events.service.chatbot_service » : il apparaît dans chaque ligne de log.
 logger = logging.getLogger(__name__)
 
 

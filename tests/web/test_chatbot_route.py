@@ -92,19 +92,34 @@ def test_invalid_body_is_rejected_with_422(body):
 
     response = client.post("/ask", json=body)
 
-    assert response.status_code == 422  # validation Pydantic, avant le contrôleur
+    assert response.status_code == 422  # validation Pydantic, avant la route
     assert chat_model.prompts == []  # le LLM n'a pas été appelé
 
 
-def test_blank_question_is_rejected_with_400():
-    # "   " passe la validation (longueur 3) mais le service la refuse.
+@pytest.mark.parametrize("blank", ["   ", "\t", " \t \n "])
+def test_blank_question_gets_the_same_422_as_an_empty_question(blank):
+    # Espaces, tabulations, retours à la ligne : retirés avant la validation.
     client, chat_model = create_client([JAZZ], responses=["..."])
 
-    response = client.post("/ask", json={"question": "   "})
+    empty_response = client.post("/ask", json={"question": ""})
+    blank_response = client.post("/ask", json={"question": blank})
 
-    assert response.status_code == 400
-    assert "vide" in response.json()["detail"]
+    assert blank_response.status_code == 422
+    # Même erreur ; seule la valeur reçue (« input ») diffère.
+    empty_errors = empty_response.json()["detail"]
+    blank_errors = blank_response.json()["detail"]
+    for error in empty_errors + blank_errors:
+        error.pop("input")
+    assert blank_errors == empty_errors
     assert chat_model.prompts == []
+
+
+def test_question_is_stripped_before_reaching_the_llm():
+    client, chat_model = create_client([JAZZ], responses=["..."])
+
+    client.post("/ask", json={"question": "\t  Un concert de jazz ?  \n"})
+
+    assert "QUESTION :\nUn concert de jazz ?\n" in chat_model.prompts[0]
 
 
 def test_health_returns_ok():

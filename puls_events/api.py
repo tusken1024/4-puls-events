@@ -1,4 +1,4 @@
-"""Application web FastAPI : assemble les contrôleurs.
+"""Application web FastAPI : assemble les routes.
 
 Lancement : ``uv run puls serve`` (voir ``main.py``), puis
   - http://127.0.0.1:8000/docs   documentation interactive (générée par FastAPI)
@@ -10,23 +10,18 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 
-from puls_events.controller import ChatbotController
+from puls_events.web import ChatbotRoute
 from puls_events.service import ChatbotService
 
 
 def create_app(chatbot_service: ChatbotService) -> FastAPI:
-    """Crée l'application avec le service reçu en paramètre.
-
-    Le service est passé en paramètre (et non créé ici) : les tests peuvent
-    ainsi fournir un chatbot assemblé avec des faux, sans LLM ni base réelle.
-    """
+    """Crée l'application FastAPI avec le service injecté."""
     app = FastAPI(
-        title="Puls-Events",
+        title="Puls",
         description="Chatbot RAG sur les événements culturels en Essonne",
     )
-    app.include_router(ChatbotController(chatbot_service).router)
+    app.include_router(ChatbotRoute(chatbot_service).router)
 
-    # Route de santé : permet de vérifier que le serveur répond (supervision, Docker).
     @app.get("/health", tags=["supervision"])
     def health() -> dict[str, str]:
         return {"status": "ok"}
