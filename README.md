@@ -169,11 +169,11 @@ Les deux bases sont interchangeables : sur 6 questions, elles renvoient les
 
 | | FAISS | PostgreSQL + pgvector |
 |---|---|---|
-| Recherche (4 126 passages) | ~1 ms | ~38 ms |
+| Recherche (4 126 passages, données précédentes) | ~1 ms | ~38 ms |
 | Taille | 21 Mo (`data/faiss/`) | 27 Mo (table `event_chunks`) |
 | À choisir pour | démo, poste local, sans serveur | données partagées, requêtes SQL, production |
 
-Indexation complète avec Ollama : 2 797 événements, 4 126 passages, **76 s**.
+Indexation complète avec Ollama : 1 226 événements, 1 901 passages, **37 s**.
 Le temps est passé dans le modèle d'embedding, pas dans la base.
 
 ---
@@ -181,8 +181,10 @@ Le temps est passé dans le modèle d'embedding, pas dans la base.
 ## 5. Données
 
 - **Source** : jeu de données OpenDataSoft `evenements-publics-openagenda`,
-  filtré sur l'Essonne et sur les événements terminés depuis moins d'un an
-  (les dates aberrantes au-delà de 2028 sont écartées).
+  filtré sur l'Essonne et sur une **période fixe**, du 1er décembre 2025 au
+  1er juillet 2026 (événements qui ont lieu, au moins en partie, pendant cette
+  période). Une période fixe, et non relative à la date du jour, garantit que
+  deux réindexations donnent les mêmes données.
 - **Pagination** : 100 événements par page, tri stable pour éviter doublons et
   oublis entre pages.
 - **Travail hors ligne** : `export` sauvegarde les données brutes dans
@@ -244,12 +246,12 @@ curl -X POST http://127.0.0.1:8000/ask \
 ## 7. Tests
 
 ```bash
-uv run pytest            # 180 tests unitaires, en 2 secondes, sans réseau
+uv run pytest            # 183 tests unitaires, en 2 secondes, sans réseau
 ```
 
 | Type | Nombre | Ce qui est vérifié |
 |---|---|---|
-| **Unitaires** | 180 | chaque couche isolée, avec des faux (faux LLM, faux embedder, fausse connexion, faux endpoint HTTP) |
+| **Unitaires** | 183 | chaque couche isolée, avec des faux (faux LLM, faux embedder, fausse connexion, faux endpoint HTTP) |
 | **Intégration** (`-m integration`) | 17 | vraie API Open Agenda, vrai Ollama, vraie base PostgreSQL, vrais LLM |
 | **Contrat** | 12 × 2 | les mêmes tests sur FAISS (unitaires) et sur PostgreSQL (intégration) : les deux bases sont réellement interchangeables |
 | **Évaluation** (`-m evaluation`) | 1 | mesure de la qualité des réponses avec Ragas (§8) |
@@ -268,7 +270,7 @@ Les tests suivent l'arborescence du code (`tests/model/`, `tests/service/`…).
 | configuration | bon paramètre → bonne implémentation ; clé manquante → erreur claire |
 
 **Résultats des tests d'intégration :**
-- ✅ vraie API Open Agenda : 2 797 événements ;
+- ✅ vraie API Open Agenda : 1 226 événements sur la période ;
 - ✅ contrat de stockage sur la vraie base PostgreSQL + pgvector ;
 - ✅ Ollama `bge-m3` : « Où écouter de la musique ? » est plus proche de
   « Concert de jazz » que de « Exposition de peinture », sans mot commun ;
@@ -286,14 +288,24 @@ attendue, puis attribue des notes entre 0 et 1. C'est une **mesure**, pas un
 test qui réussit ou échoue.
 
 ```bash
-uv run pytest -m evaluation -s
+RAGAS_LLM=thaura uv run pytest -m evaluation -s
 ```
 
-- **Jeu de test** : 12 questions annotées à la main (réponse attendue +
-  événements attendus), dont 2 dont la bonne réponse est « aucun événement ».
+- **Jeu de test** (`tests/evaluation/dataset.json`) : 12 questions annotées à
+  la main (réponse attendue + événements attendus), dont 2 dont la bonne
+  réponse est « aucun événement » (hors sujet, événement hors période).
 - **Juge** : choisi par `RAGAS_LLM`, indépendamment du LLM du chatbot.
-- **Sortie** : tableau et moyennes dans la console, détail dans
-  `data/evaluation/ragas_results.csv`.
+- **Chaque essai est conservé** dans `data/evaluation/`, sans écraser les
+  précédents :
+
+| Fichier | Contenu |
+|---|---|
+| `ragas_results_2026-12-09_14h05.csv` | détail de l'essai : une ligne par question (réponse, passages, notes) |
+| `ragas_history.csv` | une ligne par essai : date, paramètres et moyennes, pour comparer les essais |
+
+Paramètres enregistrés : modèle du chatbot, modèle juge, embedder, base,
+nombre de passages (`top_k`), taille des passages, empreinte du prompt (elle
+change dès que le texte du prompt change) et nombre de questions.
 
 | Métrique | Question posée | Partie évaluée |
 |---|---|---|
@@ -303,23 +315,24 @@ uv run pytest -m evaluation -s
 | `context_recall` | les passages contiennent-ils l'information attendue ? | recherche |
 | `retrieval_recall` (maison, sans LLM) | part des événements attendus retrouvés | recherche |
 
-### Résultats (8 décembre 2026)
+### Résultats (9 décembre 2026)
 
-Chatbot Ollama `qwen2.5:7b`, embedder `bge-m3`, base FAISS, juge Thaura :
+Données du 1er décembre 2025 au 1er juillet 2026, chatbot Ollama `qwen2.5:7b`,
+embedder `bge-m3`, base FAISS, juge Thaura (essai `2026-12-09_13h03`) :
 
 | Métrique | Moyenne |
 |---|---|
-| faithfulness | 0,71 |
-| answer_relevancy | 0,64 |
-| context_precision | 0,81 |
-| context_recall | 0,78 |
-| retrieval_recall | 0,88 |
+| faithfulness | 0,68 |
+| answer_relevancy | 0,72 |
+| context_precision | 0,83 |
+| context_recall | 0,86 |
+| retrieval_recall | 1,00 |
 
 | Constat | Explication |
 |---|---|
-| **La recherche est le point fort** | 88 % des événements attendus sont retrouvés ; les moyennes de précision et de rappel sont tirées vers le bas par les 2 questions « aucun événement », notées 0 par construction |
-| **Le chatbot sort parfois de son rôle** | à « Quelle est la capitale du Japon ? », il dit n'avoir rien trouvé… puis répond « Tokyo » (`faithfulness` = 0) |
-| **Les dates manquent** | « un concert pour ce week-end » ne retrouve qu'un concert sur deux : le chatbot ne connaît pas la date du jour |
+| **La recherche est le point fort** | les 10 questions qui attendent des événements les retrouvent tous (`retrieval_recall` = 1) ; les moyennes de précision et de rappel sont tirées vers le bas par la question hors sujet, notée 0 par construction |
+| **Le chatbot reste dans son rôle** | hors sujet (« capitale du Japon ? ») ou événement hors période : il répond qu'il n'a rien trouvé, sans inventer |
+| **`faithfulness` moyen (0,68)** | les réponses reprennent des détails (adresse, code postal, lien) présents dans les passages mais que le juge ne retrouve pas toujours mot pour mot |
 | **Variabilité du juge** | deux exécutions varient de quelques centièmes : comparer les tendances avec le même juge |
 
 **Difficultés rencontrées :** Ragas remplace silencieusement les erreurs du
@@ -336,7 +349,7 @@ erreurs de débit (`429`).
 |---|---|
 | le chatbot ne connaît pas la date du jour | ajouter la date dans le prompt et écarter les événements passés |
 | pas d'historique : « et le dimanche ? » perd le contexte | mémoriser la conversation |
-| réponses hors sujet parfois complétées par le LLM | renforcer le prompt, mesurer avec `faithfulness` |
+| `faithfulness` moyen (0,68) | ajuster le prompt et comparer les essais dans `ragas_history.csv` |
 | critères (ville, dates, âge) traités uniquement par la recherche sémantique | extraire ces filtres de la question avant la recherche |
 | 12 questions d'évaluation | enrichir le jeu de test et le relancer après chaque changement |
 | lancement manuel de l'API | image Docker « clé en main » |

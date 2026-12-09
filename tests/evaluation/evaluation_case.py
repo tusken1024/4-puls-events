@@ -17,7 +17,7 @@ class EvaluationCase:
     question: str
     reference_answer: str  # réponse attendue, rédigée à la main
     # uid des événements que la recherche devrait retrouver ; vide si la bonne
-    # réponse est « aucun événement » (question hors sujet, événement passé).
+    # réponse est « aucun événement » (question hors sujet, événement hors période).
     expected_event_uids: tuple[str, ...]
 
 

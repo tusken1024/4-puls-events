@@ -42,15 +42,14 @@ from puls_events.model import CodedLabel, GeoPoint, Registration, Timing
 
 # --- Données attendues -------------------------------------------------------
 
-TODAY = date(2026, 12, 2)  # date du jour figée : les résultats ne dépendent pas du jour du test
 PAGE_SIZE = 2  # petite taille de page pour forcer la pagination avec peu d'événements
 
 # Le filtre écrit en toutes lettres (et non recalculé avec build_where) : le
 # test vérifie ainsi la chaîne ODSQL exacte envoyée à l'API.
 EXPECTED_WHERE = (
     'location_department="Essonne"'
-    " AND lastdate_end >= date'2025-12-02'"
-    " AND lastdate_end <= date'2028-01-01'"
+    " AND lastdate_end >= date'2025-12-01'"
+    " AND firstdate_begin <= date'2026-07-01'"
 )
 
 
@@ -77,8 +76,8 @@ def mocked_api() -> Iterator[responses.RequestsMock]:
 
 @pytest.fixture
 def client() -> ApiAgendaEventSource:
-    """Client réel (vraie requests.Session), avec date et taille de page figées."""
-    return ApiAgendaEventSource("Essonne", page_size=PAGE_SIZE, today=lambda: TODAY)
+    """Client réel (vraie requests.Session), avec une petite taille de page."""
+    return ApiAgendaEventSource("Essonne", page_size=PAGE_SIZE)
 
 
 def register_page(api: responses.RequestsMock, payload: dict, offset: int) -> None:
@@ -122,20 +121,20 @@ def make_page(total_count: int, uids: list[str]) -> dict:
 # =============================================================================
 
 
-def test_build_where_uses_department_and_date_window():
-    where = build_where("Essonne", today=date(2026, 12, 2))
-    assert where == EXPECTED_WHERE
+def test_build_where_uses_department_and_default_period():
+    assert build_where("Essonne") == EXPECTED_WHERE
 
 
-def test_build_where_handles_leap_year_lookback():
-    # 365 jours avant le 1er mars 2024 (année bissextile) = 2 mars 2023
-    # ``in`` sur des chaînes : vrai si le texte contient ce morceau
-    assert "date'2023-03-02'" in build_where("Essonne", today=date(2024, 3, 1))
+def test_build_where_accepts_another_period():
+    where = build_where("Essonne", start=date(2027, 1, 1), end=date(2027, 2, 1))
+
+    assert "lastdate_end >= date'2027-01-01'" in where
+    assert "firstdate_begin <= date'2027-02-01'" in where
 
 
 def test_build_where_escapes_double_quotes():
     # Un guillemet dans la valeur ne doit pas casser la requête ODSQL.
-    where = build_where('Côte "d\'Or"', today=date(2026, 12, 2))
+    where = build_where('Côte "d\'Or"')
     assert where.startswith('location_department="Côte \\"d\'Or\\""')
 
 
@@ -263,7 +262,7 @@ def test_fetch_events_accepts_total_at_limit(mocked_api, client):
 
 
 def test_fetch_events_sends_timeout(mocked_api):
-    client = ApiAgendaEventSource("Essonne", page_size=PAGE_SIZE, today=lambda: TODAY, timeout=5)
+    client = ApiAgendaEventSource("Essonne", page_size=PAGE_SIZE, timeout=5)
     register_page(mocked_api, make_page(1, ["0"]), offset=0)
 
     list(client.fetch_events())

@@ -6,26 +6,19 @@ pyproject.toml. Lancement explicite : ``uv run pytest -m integration -v``.
 Les tests unitaires (sans réseau) sont dans ``test_api_agenda_event_source_mock.py``.
 """
 
-from datetime import UTC, date, datetime, timedelta
-
 import pytest
 
 from puls_events.extraction import ApiAgendaEventSource
+from puls_events.extraction.api_agenda_event_source import PERIOD_END, PERIOD_START
 
 
 # Le « mark » est une étiquette déclarée dans pyproject.toml ([tool.pytest]
 # markers) : elle permet d'inclure ou d'exclure ce test avec ``-m``.
 @pytest.mark.integration
-def test_real_api_returns_essonne_events_in_window():
-    today = date.today()
+def test_real_api_returns_essonne_events_of_the_period():
     events = list(ApiAgendaEventSource("Essonne").fetch_events())
 
     assert len(events) > 0, "aucun événement renvoyé par l'API"
-
-    # Bornes de la fenêtre en datetime UTC, pour comparer aux lastdate_end.
-    since = today - timedelta(days=365)
-    lower = datetime(since.year, since.month, since.day, tzinfo=UTC)
-    upper = datetime(2028, 1, 1, tzinfo=UTC)
 
     seen_uids = set()  # ensemble vide : chaque valeur n'y apparaît qu'une fois
     previous_end = None
@@ -34,9 +27,12 @@ def test_real_api_returns_essonne_events_in_window():
         seen_uids.add(event.uid)
 
         assert event.location_department == "Essonne"
+        # L'événement chevauche la période : fini après le début, commencé avant la fin.
+        # On compare des jours (.date()) : l'API inclut toute la journée des bornes.
         assert event.lastdate_end is not None
-        # Comparaison chaînée : vrai si lower <= date ET date <= upper
-        assert lower <= event.lastdate_end <= upper
+        assert event.firstdate_begin is not None
+        assert event.lastdate_end.date() >= PERIOD_START
+        assert event.firstdate_begin.date() <= PERIOD_END
 
         # Tri par lastdate_end : chaque date >= la précédente
         if previous_end is not None:

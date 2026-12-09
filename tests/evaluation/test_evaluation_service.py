@@ -70,7 +70,7 @@ def test_off_topic_question_expects_no_event():
     cases = {case.id: case for case in load_cases()}
 
     assert cases["hors-sujet"].expected_event_uids == ()
-    assert cases["bob-marley"].expected_event_uids == ("91390557",)
+    assert cases["jazz-bievres"].expected_event_uids == ("7169607",)
 
 
 # --- rappel de la recherche ---

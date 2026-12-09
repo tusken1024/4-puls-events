@@ -4,8 +4,8 @@ Dataset : ``evenements-publics-openagenda`` (API Explore v2.1 d'OpenDataSoft).
 
 Responsabilités :
   - requêtes HTTP GET sur l'endpoint ``/records``, filtrées en ODSQL :
-    département + fenêtre de dates sur ``lastdate_end`` (365 jours passés,
-    borne haute au 2028-01-01), voir ``build_where`` ;
+    département + période fixe (``PERIOD_START`` → ``PERIOD_END``), voir
+    ``build_where`` ;
   - pagination offset/limit (100 enregistrements par page) avec un tri stable
     ``lastdate_end, uid`` : ni trou ni doublon entre les pages ;
   - lecture paresseuse (générateur) : une page n'est demandée que lorsque la
@@ -20,8 +20,8 @@ que de tronquer silencieusement ; timeout réseau de 30 s par requête.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
-from datetime import date, timedelta
+from collections.abc import Iterator
+from datetime import date
 from typing import Any
 
 import requests
@@ -36,8 +36,10 @@ BASE_URL = (
 PAGE_SIZE = 100  # maximum autorisé par l'API Explore v2.1 pour ``limit``
 ORDER_BY = "lastdate_end, uid"  # tri stable (uid départage) → pagination sans trou ni doublon
 MAX_RESULTS = 10_000  # offset + limit ne peut pas dépasser 10 000 ; ``_`` = séparateur de milliers
-LOOKBACK_DAYS = 365  # on garde les événements terminés depuis moins d'un an
-UPPER_BOUND = date(2028, 1, 1)  # écarte les dates aberrantes (ex. 2099)
+# Période fixe (et non relative à la date du jour) : deux réindexations
+# donnent les mêmes événements, quel que soit le jour où on les lance.
+PERIOD_START = date(2025, 12, 1)
+PERIOD_END = date(2026, 7, 1)
 DEFAULT_TIMEOUT = 30.0  # secondes ; requests n'a PAS de timeout par défaut (attente infinie !)
 
 
@@ -45,25 +47,21 @@ class OpenAgendaError(RuntimeError):
     """Erreur fonctionnelle de la source Open Agenda (ex. trop de résultats)."""
 
 
-def build_where(
-    department: str,
-    today: date,
-    lookback_days: int = LOOKBACK_DAYS,
-    upper_bound: date = UPPER_BOUND,
-) -> str:
-    """Construit le filtre ODSQL (≈ la clause WHERE d'une requête SQL).
+def build_where(department: str, start: date = PERIOD_START, end: date = PERIOD_END) -> str:
+    """Construit le filtre ODSQL : événements du département qui ont lieu pendant la période.
+
+    Un événement est gardé s'il chevauche la période : il se termine après
+    ``start`` et commence avant ``end``.
 
     Syntaxe ODSQL :
       - chaînes entre guillemets doubles : ``location_department="Essonne"`` ;
       - dates littérales ``date'YYYY-MM-DD'`` entre guillemets simples.
 
-    Exemple de résultat (today = 2026-12-02) ::
+    Exemple de résultat ::
 
-        location_department="Essonne" AND lastdate_end >= date'2025-12-02'
-        AND lastdate_end <= date'2028-01-01'
+        location_department="Essonne" AND lastdate_end >= date'2025-12-01'
+        AND firstdate_begin <= date'2026-07-01'
     """
-    # date - timedelta : la date, moins ce nombre de jours
-    since = today - timedelta(days=lookback_days)
 
     # On échappe \ et " pour éviter une « injection ODSQL » si le nom de
     # département contenait un guillemet.
@@ -71,8 +69,8 @@ def build_where(
 
     return (
         f'location_department="{escaped}"'
-        f" AND lastdate_end >= date'{since.isoformat()}'"
-        f" AND lastdate_end <= date'{upper_bound.isoformat()}'"
+        f" AND lastdate_end >= date'{start.isoformat()}'"
+        f" AND firstdate_begin <= date'{end.isoformat()}'"
     )
 
 
@@ -87,7 +85,8 @@ class ApiAgendaEventSource(AgendaEventSource):
         base_url: str = BASE_URL,
         page_size: int = PAGE_SIZE,
         timeout: float = DEFAULT_TIMEOUT,
-        today: Callable[[], date] = date.today,
+        start: date = PERIOD_START,
+        end: date = PERIOD_END,
     ) -> None:
         # Si aucune session n'est fournie (cas normal hors tests), on en crée une.
         if session is None:
@@ -98,7 +97,8 @@ class ApiAgendaEventSource(AgendaEventSource):
         self._base_url = base_url
         self._page_size = page_size
         self._timeout = timeout
-        self._today = today
+        self._start = start
+        self._end = end
 
     def fetch_events(self) -> Iterator[AgendaEvent]:
         """Implémente l'interface : enregistrements bruts → ``AgendaEvent``.
@@ -140,9 +140,7 @@ class ApiAgendaEventSource(AgendaEventSource):
           - Une nouvelle page HTTP n'est donc demandée que quand la précédente
             a été consommée.
         """
-        # Le filtre est calculé une seule fois pour toute la pagination, pour
-        # que toutes les pages utilisent la même fenêtre de dates.
-        where = build_where(self._department, self._today())
+        where = build_where(self._department, self._start, self._end)
         offset = 0
         while True:
             payload = self._fetch_page(where, offset)
