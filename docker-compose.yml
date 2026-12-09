@@ -1,37 +1,8 @@
-# Deux services :
-#   - postgres : PostgreSQL + extension pgvector, pour PostgresVectorStore ;
-#   - api      : l'API REST du chatbot (image construite par le Dockerfile).
-#
-# Démarrer la base seule   : docker compose up -d postgres
-# Démarrer l'API           : docker compose up -d --build api
-# Tout arrêter             : docker compose down
-#
-# DSN de la base (valeur par défaut de POSTGRES_DSN) :
+# PostgreSQL + extension pgvector, pour PostgresVectorStore.
+# Démarrer : docker compose up -d     Arrêter : docker compose down
+# DSN correspondant (valeur par défaut de POSTGRES_DSN) :
 #   postgresql://puls:puls@localhost:5432/puls_events
 services:
-  api:
-    build: .
-    image: puls-events-api
-    # Réseau de la machine hôte (Linux) : dans le conteneur, « localhost »
-    # désigne l'hôte. L'API joint donc Ollama (qui n'écoute que sur
-    # 127.0.0.1:11434) et PostgreSQL avec les mêmes URL que le .env, et elle
-    # est servie directement sur http://localhost:8000 (pas de « ports: »).
-    network_mode: host
-    # Mêmes variables qu'en local (LLM, EMBEDDER, clés…). Fichier facultatif :
-    # sans .env, les valeurs par défaut de Settings s'appliquent.
-    env_file:
-      - path: .env
-        required: false
-    environment:
-      # Chemins DANS le conteneur (le dossier data/ est monté dans /app/data).
-      EVENTS_FILE_PATH: /app/data/events.json
-      FAISS_DIRECTORY: /app/data/faiss
-    volumes:
-      # Index FAISS construit sur l'hôte (uv run 4-puls-events index), monté
-      # en lecture seule : l'API ne fait que des recherches.
-      - ./data:/app/data:ro
-    restart: unless-stopped
-
   postgres:
     image: pgvector/pgvector:pg17
     environment:

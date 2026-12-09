@@ -6,7 +6,8 @@ Generation* : on retrouve d'abord les événements pertinents dans une base
 vectorielle, puis un LLM rédige la réponse à partir de ces événements.
 
 > **État actuel** : l'indexation, la recherche sémantique, le chatbot RAG
-> (`ask`) et son API REST (`serve`, §11) sont en place. Le chatbot ne gère pas encore la date du jour ni
+> (`ask`), son API REST (`serve`, §11) et son évaluation avec Ragas (§12)
+> sont en place. Le chatbot ne gère pas encore la date du jour ni
 > l'historique de conversation (voir §10).
 
 Ce README est écrit pour un·e développeur·se **Java / Spring Boot** qui découvre
@@ -47,7 +48,7 @@ uv run pytest -v
 Pour PostgreSQL et les tests d'intégration (réseau + base) :
 
 ```bash
-docker compose up -d postgres
+docker compose up -d
 ```
 
 ```bash
@@ -84,13 +85,13 @@ Puis ouvrir http://127.0.0.1:8000/docs pour tester l'API dans le navigateur.
 | `uv add psycopg` / `uv add --dev responses` | ajoute une dépendance (prod / test) | `<dependency>` / `<scope>test</scope>` |
 | `uv run pytest` | tests unitaires | `mvn test` |
 | `uv run pytest -m integration` | tests d'intégration | `mvn verify -Dgroups=integration` |
+| `uv run pytest -m evaluation -s` | évaluation du chatbot avec Ragas (§12) | — |
 | `uv run 4-puls-events export` | API → `data/events.json` | — |
 | `uv run 4-puls-events index` | source → chunks → vecteurs → base | un `CommandLineRunner` |
 | `uv run 4-puls-events search "…"` | recherche sémantique (chunks bruts) | — |
 | `uv run 4-puls-events ask "…"` | recherche les événements proches, puis le LLM rédige la réponse (RAG) ; affiche la réponse et ses sources | — |
 | `uv run 4-puls-events serve` | démarre l'API REST sur http://127.0.0.1:8000 (`--host`, `--port`) | `mvn spring-boot:run` |
-| `docker compose up -d postgres` | PostgreSQL + pgvector | idem |
-| `docker compose up -d --build api` | API REST dans un conteneur (voir §11) | `docker run` de l'image Spring Boot |
+| `docker compose up -d` | PostgreSQL + pgvector | idem |
 
 ---
 
@@ -194,6 +195,7 @@ EVENTS_SOURCE=api       # ou file
 EMBEDDER=mistral        # ou ollama
 VECTOR_STORE=faiss      # ou postgres
 LLM=ollama              # ou mistral, thaura
+RAGAS_LLM=mistral       # juge de l'évaluation (§12) : ou ollama, thaura
 ```
 
 `config.py` lit ces valeurs et instancie la bonne classe :
@@ -629,60 +631,105 @@ curl -X POST http://127.0.0.1:8000/ask \
 > autres requêtes. Un `async def` qui appellerait ce code bloquant figerait
 > tout le serveur pendant l'attente.
 
-### Lancer l'API dans Docker
+---
 
-L'image est décrite par le `Dockerfile` (≈ une image construite avec Jib ou
-`spring-boot:build-image`), et le service `api` du `docker-compose.yml` la
-lance avec la bonne configuration.
+## 12. Évaluation du chatbot avec Ragas (`tests/evaluation/`)
+
+[Ragas](https://docs.ragas.io/) mesure la qualité d'un RAG : un LLM « juge »
+lit la question, les passages trouvés par la recherche (les **contextes**), la
+réponse du chatbot et la réponse attendue, puis attribue des notes entre 0 et 1.
 
 ```bash
-uv run 4-puls-events index                 # une fois, sur l'hôte : remplit data/faiss/
+uv run pytest -m evaluation -s                    # juge = RAGAS_LLM (mistral par défaut)
 ```
 
 ```bash
-docker compose up -d --build api           # construit l'image et démarre l'API
+RAGAS_LLM=thaura uv run pytest -m evaluation -s   # changer de juge sans toucher au code
 ```
 
-```bash
-curl http://localhost:8000/health          # {"status":"ok"}
-```
+C'est une **mesure**, pas un test qui réussit ou échoue (≈ un test JUnit
+`@Tag("evaluation")` lancé par un profil Maven dédié, jamais pendant le build).
+Le code reste sous `tests/` : il n'est pas livré avec l'application.
 
-```bash
-docker compose logs -f api                 # logs d'uvicorn
-```
+| Fichier | Rôle |
+|---|---|
+| `dataset.json` | 12 questions annotées à la main : réponse attendue + uid des événements attendus (dont 2 questions dont la bonne réponse est « aucun événement ») |
+| `evaluation_case.py` | modèle `EvaluationCase` et lecture du fichier |
+| `evaluation_service.py` | `EvaluationService` : **collecte** (le vrai chatbot répond, la recherche fournit les contextes) puis **notation** par `ragas.evaluate` |
+| `test_chatbot_evaluation.py` | lance la mesure, affiche le tableau et les moyennes, écrit `data/evaluation/ragas_results.csv` (réponses et contextes inclus) |
 
-**Construction en deux étapes (multi-stage build)** :
-1. `builder` : `uv sync --locked --no-dev` installe les dépendances figées par
-   `uv.lock` (sans pytest ni ragas) puis le projet dans `/app/.venv` ;
-2. image finale : `python:3.12-slim` + ce `.venv` uniquement (≈ copier le
-   *fat jar* dans une image JRE). Ni uv, ni sources, ni tests.
+**Métriques :**
 
-Les dépendances sont installées **avant** la copie du code : tant que
-`pyproject.toml` et `uv.lock` ne changent pas, Docker réutilise cette couche et
-une reconstruction après une modification du code prend quelques secondes.
-
-**Configuration du conteneur :**
-
-| Élément | Choix | Pourquoi |
+| Métrique | Question posée | Partie évaluée |
 |---|---|---|
-| Variables | `env_file: .env` (facultatif) | mêmes réglages qu'en local (`LLM`, `EMBEDDER`, clés) ; `.env` n'est **jamais** copié dans l'image (`.dockerignore`) |
-| Données | `./data` monté en lecture seule dans `/app/data` | l'index FAISS est construit sur l'hôte ; l'image ne contient pas de données |
-| Réseau | `network_mode: host` | Ollama n'écoute que sur `127.0.0.1` : avec le réseau de l'hôte, `localhost:11434` (Ollama) et `localhost:5432` (PostgreSQL) restent valables dans le conteneur |
-| Utilisateur | `app` (non root) | bonne pratique de sécurité |
-| Supervision | `HEALTHCHECK` sur `GET /health` | `docker ps` affiche `healthy` / `unhealthy` |
+| `faithfulness` | la réponse n'affirme-t-elle que ce qui est dans les contextes ? | génération (le LLM invente-t-il ?) |
+| `answer_relevancy` | la réponse traite-t-elle la question posée ? | génération |
+| `llm_context_precision_with_reference` | les passages utiles sont-ils en tête des résultats ? | recherche |
+| `context_recall` | les passages trouvés contiennent-ils les informations de la réponse attendue ? | recherche |
+| `retrieval_recall` (maison, sans LLM) | part des événements attendus retrouvés par la recherche | recherche |
 
-> **Limites** : `network_mode: host` ne fonctionne simplement que sous Linux.
-> Sous macOS / Windows, remplacer par `ports: ["8000:8000"]` et
-> `OLLAMA_BASE_URL=http://host.docker.internal:11434`. Avec `LLM=mistral` ou
-> `LLM=thaura` et `EMBEDDER=mistral`, Ollama n'est pas nécessaire. Sans index
-> dans `data/faiss/`, l'API démarre mais répond « aucun événement trouvé ».
-> Le port 8000 de l'hôte doit être libre : arrêter un `uv run 4-puls-events
-> serve` local avant `docker compose up api`, sinon le conteneur redémarre en
-> boucle (`address already in use` dans les logs).
+**Le LLM juge** est choisi par `RAGAS_LLM` (`mistral`, `ollama` ou `thaura`),
+indépendamment du LLM du chatbot : `create_judge_llm` réutilise
+`config.create_chat_model` sur une copie des réglages
+(`dataclasses.replace(settings, llm=...)`, ≈ un *wither* sur un `record`).
+`answer_relevancy` utilise aussi l'embedder du `.env`, présenté à Ragas par
+l'adaptateur `EmbedderForRagas` (≈ un *Adapter* vers l'interface LangChain).
+
+> **Pièges rencontrés**
+>
+> - **Erreurs silencieuses** : Ragas remplace toute erreur du juge par une note
+>   vide (`NaN`) sans l'afficher. Avec Mistral (compte sans budget :
+>   `402 billing_no_api_budget_configured`), toutes les notes étaient `NaN`.
+>   `check_judge()` interroge donc le juge **avant** l'évaluation : une clé
+>   invalide ou un compte sans crédit échoue tout de suite, avec l'erreur réelle.
+> - **Plusieurs réponses par requête** : `answer_relevancy` demande 3 réponses
+>   au juge en une requête (`n=3`), refusé par Thaura. Le juge est enveloppé
+>   dans `LangchainLLMWrapper(..., bypass_n=True)` : une requête par réponse.
+> - **Débit** : `RunConfig(max_workers=4)` limite les appels parallèles au juge
+>   (erreurs `429` sinon).
+> - **API dépréciée** : Ragas 0.4 annonce de nouvelles classes de métriques
+>   pour la v1.0, qui n'acceptent pas les modèles LangChain. Le projet garde
+>   l'API actuelle ; les avertissements correspondants sont filtrés dans
+>   `pyproject.toml`.
+
+### Résultats (8 décembre 2026)
+
+Chatbot Ollama `qwen2.5:7b`, embedder `bge-m3`, base FAISS, juge Thaura,
+environ 5 minutes :
+
+| Métrique | Moyenne |
+|---|---|
+| faithfulness | 0,71 |
+| answer_relevancy | 0,64 |
+| context_precision | 0,81 |
+| context_recall | 0,78 |
+| retrieval_recall | 0,88 |
+
+**Lecture :**
+- **La recherche est le point fort** : sur les 10 questions qui attendent des
+  événements, `context_precision` et `context_recall` sont proches de 1, et 88 %
+  des événements attendus sont retrouvés. Les moyennes de `context_precision`
+  et `context_recall` sont tirées vers le bas par les 2 questions « aucun
+  événement » (`hors-sujet`, `evenement-passe`), notées 0 par construction :
+  aucun passage ne peut « contenir » une réponse vide.
+- **Le chatbot sort de son rôle** : à « Quelle est la capitale du Japon ? », il
+  répond qu'il n'a rien trouvé… puis ajoute « La capitale du Japon est
+  Tokyo » (`faithfulness` = 0), contrairement à la consigne « réponds
+  UNIQUEMENT à partir des événements ».
+- **Les dates manquent** : « un concert pour ce week-end » ne retrouve qu'un
+  concert sur deux (`retrieval_recall` = 0,5) ; le chatbot ne connaît pas la
+  date du jour (§10). C'est la prochaine amélioration (§15).
+- **`answer_relevancy` modéré** : les réponses listent plusieurs événements
+  avec dates, lieux et liens ; les questions que le juge en déduit
+  s'éloignent de la question d'origine.
+- **Variabilité** : le juge Thaura n'applique pas `temperature=0` ; deux
+  exécutions donnent des moyennes qui varient de quelques centièmes. Comparer
+  des versions du chatbot avec le **même** juge et regarder les tendances,
+  pas la deuxième décimale.
 
 ---
 
-## 12. Tests
+## 13. Tests
 
 | pytest | JUnit 5 / Spring |
 |---|---|
@@ -690,7 +737,7 @@ une reconstruction après une modification du code prend quelques secondes.
 | `assert a == b` | `assertEquals` / AssertJ (pytest affiche un diff détaillé) |
 | `with pytest.raises(X, match="…"):` | `assertThrows(X.class, …)` + message |
 | `@pytest.mark.parametrize` | `@ParameterizedTest` + `@CsvSource` |
-| `@pytest.mark.integration` + `addopts = "-m 'not integration'"` | `@Tag("integration")` + `<excludedGroups>` |
+| `@pytest.mark.integration` + `addopts = "-m 'not integration and not evaluation'"` | `@Tag("integration")` + `<excludedGroups>` |
 | `@pytest.fixture` (injectée par nom de paramètre) | `@BeforeEach` / champ `@Autowired` |
 | fixture avec `params=[...]` | classe de test abstraite + une sous-classe par implémentation |
 | `conftest.py` | `@TestConfiguration` / classe de base de test |
@@ -727,6 +774,8 @@ Les tests reprennent l'arborescence du code (comme `src/test/java`) :
 | | `service/test_chatbot_service_integration.py` | 2 tests d'intégration, Ollama (qwen2.5:7b) et Thaura (ignoré sans `THAURA_API_KEY`) : recherche simulée renvoyant un événement inventé à Brunoy, le vrai LLM répond « Brunoy » en lisant le prompt |
 | config | `test_config.py` | bon paramètre → bonne implémentation (embedder, base, LLM dont Thaura via `ChatOpenAI`) ; config invalide ou clé absente → erreur |
 | controller | `controller/test_chatbot_controller.py` | API REST avec `TestClient` et un chatbot assemblé avec des faux : `POST /ask` → JSON texte + sources ; aucun événement → réponse fixe ; corps invalide → `422` sans appel au LLM ; question vide d'espaces → `400` ; `GET /health` ; schéma OpenAPI |
+| évaluation | `evaluation/test_evaluation_service.py` | jeu de questions lu, rappel de la recherche, collecte (réponse, contextes, événements) avec des faux, conversion au format Ragas, adaptateur d'embedder, choix du LLM juge, vérification du juge |
+| | `evaluation/test_chatbot_evaluation.py` | **mesure** réelle avec Ragas (marqueur `evaluation`, voir §12) |
 | CLI | `test_main.py` | commandes `index`, `search`, `export`, `ask` (réponse + liste des sources), `serve` (uvicorn démarré avec l'application, faux `uvicorn.run`) |
 
 ### Tests de contrat du stockage
@@ -750,7 +799,7 @@ Ces fichiers viennent d'un vrai appel, simplifiés et anonymisés : voir
 ### Résultats
 
 ```
-uv run pytest -v                 → 147 passed, 17 deselected
+uv run pytest -v                 → 177 passed, 18 deselected
 ```
 
 Tests d'intégration (`uv run pytest -m integration -v`) :
@@ -767,7 +816,7 @@ Tests d'intégration (`uv run pytest -m integration -v`) :
 
 ---
 
-## 13. Antisèche Python pour dev Java
+## 14. Antisèche Python pour dev Java
 
 | Python | Java |
 |---|---|
@@ -801,14 +850,15 @@ Tests d'intégration (`uv run pytest -m integration -v`) :
 
 ---
 
-## 14. Prochaines étapes
+## 15. Prochaines étapes
 
 1. **Gérer les dates dans le chatbot** : date du jour dans le prompt,
    événements passés écartés.
-2. **Évaluer le chatbot avec [Ragas](https://docs.ragas.io/)** (déjà en
-   dépendance de dev) : jeu de questions annotées, métriques de RAG
-   (fidélité au contexte, pertinence des événements retrouvés…).
+2. **Enrichir l'évaluation** : plus de questions annotées, et relancer
+   l'évaluation après chaque changement (prompt, découpage, modèle) pour
+   comparer les scores.
 3. **Filtres extraits de la question** (ville, dates, âge) par le LLM avant la
    recherche, si l'évaluation montre des erreurs sur ces critères.
-4. **Indexation dans Docker** : lancer aussi `index` dans un conteneur
-   (aujourd'hui l'index est construit sur l'hôte et monté en lecture seule).
+4. **Image Docker de l'application** : `Dockerfile` et service dans
+   `docker-compose.yml`, pour lancer l'API « clé en main »
+   (`serve --host 0.0.0.0`, supervision par `GET /health`).

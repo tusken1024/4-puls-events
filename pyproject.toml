@@ -57,10 +57,19 @@ dev = [
 # Configuration de pytest.
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# Options ajoutées à chaque lancement : exclut les tests marqués `integration`.
-# `uv run pytest -m integration` les sélectionne.
-addopts = "-m 'not integration'"
+# Options ajoutées à chaque lancement : exclut les tests marqués `integration`
+# et `evaluation`. `uv run pytest -m integration` (ou `-m evaluation`) les sélectionne.
+addopts = "-m 'not integration and not evaluation'"
 # Déclaration des étiquettes autorisées
 markers = [
     "integration: appelle un vrai service externe (API, base PostgreSQL, LLM…)",
+    "evaluation: mesure la qualité du chatbot avec Ragas (vrais modèles, appels payants possibles)",
+]
+# Ragas 0.4 annonce le déplacement de ses métriques vers `ragas.metrics.collections`
+# en v1.0 (et la fin de `LangchainLLMWrapper`). Cette nouvelle API n'accepte pas
+# les modèles LangChain du projet : on garde l'ancienne et on masque ces
+# avertissements précis.
+filterwarnings = [
+    "ignore:Importing .* from 'ragas.metrics' is deprecated:DeprecationWarning",
+    "ignore:LangchainLLMWrapper is deprecated:DeprecationWarning",
 ]
