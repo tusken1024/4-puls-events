@@ -23,8 +23,7 @@ uv sync
 cp .env.example .env
 ```
 
-Par défaut, tout tourne en local et sans clé (Ollama). Installer une fois les
-deux modèles :
+Par défaut, tout tourne en local avec ollama. Installer une fois les deux modèles :
 
 ```bash
 ollama pull bge-m3 && ollama pull qwen2.5:7b
@@ -64,7 +63,7 @@ Deux temps : on **indexe** une fois, puis on **interroge** autant qu'on veut.
 
 ```
 INDEXATION (uv run puls index)
-  Open Agenda ─► événements ─► découpage en passages (chunks) ─► vecteurs ─► base vectorielle
+  Open Agenda ─► événements ─► découpage en chunks ─► vectorisation ─► stockage dans base vectorielle
 
 QUESTION (uv run puls ask "…"  ou  POST /ask)
   question ─► vecteur ─► 5 passages les plus proches ─► prompt ─► LLM ─► réponse + sources
@@ -72,7 +71,7 @@ QUESTION (uv run puls ask "…"  ou  POST /ask)
 
 | Étape du RAG | Ce qui se passe |
 |---|---|
-| **Retrieval** (recherche) | la question est vectorisée avec le même modèle que les passages ; la base renvoie les 5 plus proches (similarité cosinus) |
+| **Retrieval** (recherche) | la question est vectorisée ; la base renvoie les 5 plus proches (similarité cosinus) |
 | **Augmented** (prompt) | consignes + événements trouvés + question |
 | **Generation** (réponse) | le LLM écarte les événements hors sujet et rédige la réponse, sans rien inventer |
 
@@ -105,12 +104,12 @@ couches du dessus ne connaissent que ces interfaces.
         ├─► Embedder ◄────────────────────┤                   ← VECTORISATION
         └─► VectorStore ◄─────────────────┘                   ← STOCKAGE
 
-   model/ : AgendaEvent, Chunk, SearchResult, ChatbotAnswer — partagés par toutes les couches
+   model/ : AgendaEvent, Chunk, SearchResult, ChatbotAnswer — couche transverse
 ```
 
 | Couche | Dossier | Rôle | Implémentations |
 |---|---|---|---|
-| Modèle | `model/` | objets de données immuables | `AgendaEvent` (57 champs de l'API), `Chunk`, `SearchResult`, `ChatbotAnswer` |
+| Modèle | `model/` | objets de données immuables | `AgendaEvent` (les champs de l'API), `Chunk`, `SearchResult`, `ChatbotAnswer` |
 | Extraction | `extraction/` | lire les événements | API Open Agenda, ou fichier JSON local |
 | Découpage | `chunking/` | transformer un événement en passages | découpeur récursif LangChain + nettoyage HTML |
 | Vectorisation | `embedding/` | transformer un texte en vecteur | Ollama `bge-m3` (local), Mistral `mistral-embed` (API) |
@@ -122,12 +121,10 @@ couches du dessus ne connaissent que ces interfaces.
 **Principes :**
 - **Injection par le constructeur** : chaque classe reçoit ses dépendances ;
   `config.py` est le **seul** fichier qui connaît les implémentations.
-- **Interfaces explicites** (`abc.ABC`) : une implémentation incomplète ne
-  peut pas être instanciée.
-- **Testabilité** : chaque couche se teste avec des faux à la place des
-  couches voisines, sans réseau ni base.
+- **Interfaces explicites** (`abc.ABC`) : une implémentation incomplète ne peut pas être instanciée.
+- **Testabilité** : chaque couche se teste avec des mocks
 
-### Changer d'implémentation sans toucher au code
+### Changer d'implémentation
 
 Tout se règle dans `.env` :
 
@@ -149,16 +146,14 @@ Tout se règle dans `.env` :
 
 | Choix | Où | Pourquoi |
 |---|---|---|
-| **Lecture paresseuse** (générateur `yield`) | extraction | les pages de l'API ne sont demandées qu'au fur et à mesure : la mémoire reste faible, quel que soit le nombre d'événements |
-| **Création paresseuse** (*lazy loading*) du client Mistral | embedding | son constructeur télécharge un tokenizer : il n'est créé qu'au premier appel, pour que le démarrage et les tests ne dépendent pas du réseau |
-| **Traitement par lots** de 64 passages | indexation | un appel au modèle d'embedding par lot au lieu d'un par passage |
-| **Passages de 800 caractères** (chevauchement 100) | découpage | assez courts pour une recherche précise, sous la limite du modèle (bge-m3 tronque sans erreur au-delà de 2 048 tokens) |
-| **En-tête répété** dans chaque passage (titre, dates, lieu, statut, public, prix) | découpage | un passage isolé sait toujours de quel événement il parle ; le statut « Annulé » évite de recommander un événement annulé |
-| **Ajout tout ou rien** | stockage | une erreur (doublon, mauvaise dimension) n'ajoute rien ; en PostgreSQL, grâce à une transaction |
-| **Prompt strict** + `temperature=0` | chatbot | répondre uniquement à partir des événements fournis, avec des réponses stables |
-| **Réponse structurée** (texte + sources) | chatbot, API | le client affiche titre, dates et lien sans analyser le texte du LLM |
-| **Pas d'appel au LLM** si rien n'est trouvé | chatbot | réponse fixe, plus rapide et sans risque d'invention |
-| **Thaura via le client OpenAI** | config | son API est compatible OpenAI : seule l'URL change |
+| **Lecture paresseuse** (générateur `yield`) | extraction | Les pages de l'API ne sont demandées qu'au fur et à mesure : l'utilisation de la mémoire reste limitée, quel que soit le nombre d'événements |
+| **Création paresseuse** (*lazy loading*) du client Mistral | embedding | Son constructeur télécharge un tokenizer : il n'est créé qu'au premier appel, pour que le démarrage et les tests ne dépendent pas du réseau |
+| **Traitement par lots** de 64 passages | indexation | Un appel au modèle d'embedding par lot limite le nombre de requete et diminue le temps de traitement |
+| **Passages de 800 caractères** (chevauchement 100) | découpage | Assez courts pour une recherche précise, sous la limite du modèle (bge-m3 tronque sans erreur au-delà de 2 048 tokens) |
+| **En-tête répété** dans chaque passage (titre, dates, lieu, statut, public, prix) | découpage | Un chunck inclut le contexte ou son événement; le statut « Annulé » évite de recommander un événement annulé |
+| **Ajout tout ou rien** | stockage | Une erreur (doublon, mauvaise dimension) n'ajoute rien ; en PostgreSQL, grâce à une transaction |
+| **Prompt strict** + `temperature=0` | chatbot | Répondre uniquement à partir des événements fournis, avec des réponses stables |
+| **Réponse structurée** (texte + sources) | chatbot, API | Le client affiche titre, dates et lien |
 | **Route `def` et non `async def`** | API | l'appel au LLM est bloquant : FastAPI l'exécute dans un thread séparé, le serveur reste disponible |
 | **Logs** (module standard `logging`) | services | niveau réglé par `LOG_LEVEL` ; les logs vont sur la sortie d'erreur, séparés des résultats |
 
@@ -171,7 +166,7 @@ Les deux bases sont interchangeables : sur 6 questions, elles renvoient les
 |---|---|---|
 | Recherche (4 126 passages, données précédentes) | ~1 ms | ~38 ms |
 | Taille | 21 Mo (`data/faiss/`) | 27 Mo (table `event_chunks`) |
-| À choisir pour | démo, poste local, sans serveur | données partagées, requêtes SQL, production |
+| À choisir pour | démo, dev, sans serveur | données partagées, requêtes SQL, production |
 
 Indexation complète avec Ollama : 1 226 événements, 1 901 passages, **37 s**.
 Le temps est passé dans le modèle d'embedding, pas dans la base.
@@ -237,9 +232,8 @@ curl -X POST http://127.0.0.1:8000/ask \
 | Cas | Code HTTP |
 |---|---|
 | question valide | `200` |
-| corps invalide (champ manquant, mauvais type) | `422`, sans appeler le chatbot |
-| question vide ou faite uniquement d'espaces, tabulations, retours à la ligne | `422`, même erreur dans les deux cas |
-| panne du LLM | `500` |
+| corps invalide (champ manquant, mauvais type, question vide) | `422`, sans appeler le chatbot |
+| problème interne | `500` |
 
 ---
 
@@ -251,9 +245,9 @@ uv run pytest            # 183 tests unitaires, en 2 secondes, sans réseau
 
 | Type | Nombre | Ce qui est vérifié |
 |---|---|---|
-| **Unitaires** | 183 | chaque couche isolée, avec des faux (faux LLM, faux embedder, fausse connexion, faux endpoint HTTP) |
-| **Intégration** (`-m integration`) | 17 | vraie API Open Agenda, vrai Ollama, vraie base PostgreSQL, vrais LLM |
-| **Contrat** | 12 × 2 | les mêmes tests sur FAISS (unitaires) et sur PostgreSQL (intégration) : les deux bases sont réellement interchangeables |
+| **Unitaires** | 183 | Chaque couche isolée, avec des Fake (LLM, embedder, connexion, endpoint HTTP) |
+| **Intégration** (`-m integration`) | 17 | Vraie API Open Agenda, Vrai Ollama, Vraie base PostgreSQL, Vrais LLM |
+| **Contrat** | 12 × 2 | les mêmes tests sur FAISS et sur PostgreSQL : les 2 bases sont réellement interchangeables |
 | **Évaluation** (`-m evaluation`) | 1 | mesure de la qualité des réponses avec Ragas (§8) |
 
 Les tests suivent l'arborescence du code (`tests/model/`, `tests/service/`…).
