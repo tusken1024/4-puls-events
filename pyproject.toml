@@ -11,8 +11,8 @@ version = "0.1.0"
 description = "Puls Events Agent"
 readme = "README.md"
 requires-python = ">=3.12"
+
 # Dépendances d'exécution.
-# Ajout : `uv add <paquet>` (met à jour ce fichier ET uv.lock).
 dependencies = [
     "faiss-cpu>=1.16.0",
     "fastapi>=0.165.0",
@@ -46,7 +46,6 @@ module-name = "puls_events"
 module-root = ""
 
 # Dépendances de dev uniquement (tests, évaluation).
-# Ajout : `uv add --dev <paquet>`.
 [dependency-groups]
 dev = [
     "httpx>=0.29.0",
@@ -58,8 +57,7 @@ dev = [
 # Configuration de pytest.
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# Options ajoutées à chaque lancement : exclut les tests marqués `integration`
-# et `evaluation`. `uv run pytest -m integration` (ou `-m evaluation`) les sélectionne.
+# Options ajoutées à chaque lancement : exclut les tests marqués `integration` et `evaluation`.
 addopts = "-m 'not integration and not evaluation'"
 # Déclaration des étiquettes autorisées
 markers = [
