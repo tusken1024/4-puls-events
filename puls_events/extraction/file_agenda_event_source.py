@@ -2,7 +2,7 @@
 
 Implémentation qui lit les événements depuis un fichier. Le fichier contient
 les enregistrements bruts de l'API, sauvegardés une fois avec
-``uv run 4-puls-events export <fichier>``.
+``uv run puls export <fichier>``.
 
 Formats acceptés :
   - une liste d'enregistrements : ``[{...}, {...}]`` (format de l'export) ;

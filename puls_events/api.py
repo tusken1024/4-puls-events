@@ -1,6 +1,6 @@
 """Application web FastAPI : assemble les contrôleurs.
 
-Lancement : ``uv run 4-puls-events serve`` (voir ``main.py``), puis
+Lancement : ``uv run puls serve`` (voir ``main.py``), puis
   - http://127.0.0.1:8000/docs   documentation interactive (générée par FastAPI)
   - POST http://127.0.0.1:8000/ask
   - GET  http://127.0.0.1:8000/health

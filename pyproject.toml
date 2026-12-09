@@ -29,9 +29,9 @@ dependencies = [
     "uvicorn>=0.55.0",
 ]
 
-# Commande exécutable : `uv run 4-puls-events` appelle main() de puls_events/main.py
+# Commande exécutable : `uv run puls` appelle main() de puls_events/main.py
 [project.scripts]
-4-puls-events = "puls_events.main:main"
+puls = "puls_events.main:main"
 
 # Outil qui construit le paquet installable.
 [build-system]

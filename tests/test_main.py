@@ -123,7 +123,7 @@ def test_serve_command_starts_uvicorn_with_the_app(monkeypatch):
     # Faux uvicorn.run : note ses arguments au lieu de démarrer un serveur.
     calls = []
 
-    def fake_run(app, host, port):
+    def fake_run(app, host, port, log_config):
         calls.append((app, host, port))
 
     monkeypatch.setattr(config, "create_chatbot_service", fake_create_chatbot_service)

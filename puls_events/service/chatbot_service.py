@@ -21,6 +21,9 @@ Volontairement simple pour l'instant :
 
 from __future__ import annotations
 
+import logging
+import time
+
 from langchain_core.language_models import BaseChatModel
 
 from puls_events.model import AnswerSource, ChatbotAnswer, SearchResult
@@ -46,6 +49,10 @@ QUESTION :
 # d'appeler le LLM dans ce cas.
 NO_EVENT_ANSWER = "Je n'ai trouvé aucun événement correspondant à votre question."
 
+# Un logger par module, nommé d'après le module (``__name__``) :
+# ≈ ``private static final Logger log = LoggerFactory.getLogger(Xxx.class);``
+logger = logging.getLogger(__name__)
+
 
 class ChatbotService:
     """Répond à une question en s'appuyant sur les événements trouvés par la recherche."""
@@ -59,10 +66,15 @@ class ChatbotService:
         if not question.strip():
             raise ValueError("La question ne doit pas être vide")
 
+        # %r affiche la question entre guillemets (≈ repr), pratique pour voir les espaces.
+        logger.info("Question reçue : %r", question)
+
         # 1. Retrieval : les chunks les plus proches de la question.
         search_results = self._search_service.search(question)
         if not search_results:
+            logger.warning("Aucun chunk trouvé (base vide ?) : réponse par défaut, sans appel au LLM")
             return ChatbotAnswer(answer=NO_EVENT_ANSWER, sources=[])
+        logger.info("%s chunks trouvés, envoi du prompt au LLM", len(search_results))
 
         # 2. Augmented : le prompt contient les consignes, les chunks et la question.
         prompt = build_prompt(question, search_results)
@@ -70,7 +82,9 @@ class ChatbotService:
         # 3. Generation : ``invoke`` accepte un simple texte (LangChain le
         # transforme en message « humain ») et renvoie un ``AIMessage``, dont
         # ``content`` est le texte rédigé par le LLM.
+        start = time.perf_counter()
         response = self._chat_model.invoke(prompt)
+        logger.info("Réponse du LLM reçue en %.1f s", time.perf_counter() - start)
         return ChatbotAnswer(answer=response.content, sources=build_sources(search_results))
 
 

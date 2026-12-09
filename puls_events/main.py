@@ -1,10 +1,10 @@
 """Point d'entrée en ligne de commande, avec cinq commandes.
 
-    uv run 4-puls-events export [fichier]   API → fichier JSON (pour EVENTS_SOURCE=file)
-    uv run 4-puls-events index              source → chunks → vecteurs → base
-    uv run 4-puls-events search "question"  recherche dans la base (chunks bruts)
-    uv run 4-puls-events ask "question"     réponse du chatbot à une question
-    uv run 4-puls-events serve              démarre l'API REST (http://127.0.0.1:8000/docs)
+    uv run puls export [fichier]   API → fichier JSON (pour EVENTS_SOURCE=file)
+    uv run puls index              source → chunks → vecteurs → base
+    uv run puls search "question"  recherche dans la base (chunks bruts)
+    uv run puls ask "question"     réponse du chatbot à une question
+    uv run puls serve              démarre l'API REST (http://127.0.0.1:8000/docs)
 
 ``argparse`` (bibliothèque standard) analyse les arguments de la ligne de
 commande et génère l'aide (``--help``) automatiquement.
@@ -23,7 +23,7 @@ from puls_events import api, config
 
 def main(argv: list[str] | None = None) -> None:
     """``argv=None`` → arguments réels du programme ; les tests passent leur propre liste."""
-    parser = argparse.ArgumentParser(prog="4-puls-events", description="RAG sur les événements culturels")
+    parser = argparse.ArgumentParser(prog="puls", description="RAG sur les événements culturels")
     commands = parser.add_subparsers(dest="command", required=True)
 
     # export
@@ -49,6 +49,7 @@ def main(argv: list[str] | None = None) -> None:
 
     args = parser.parse_args(argv)
     settings = config.Settings.from_env()
+    config.configure_logging(settings.log_level)
 
     match args.command:
         case "export":
@@ -76,7 +77,9 @@ def main(argv: list[str] | None = None) -> None:
             app = api.create_app(config.create_chatbot_service(settings))
             # uvicorn = le serveur HTTP qui exécute l'application FastAPI.
             # Bloque jusqu'à l'arrêt (Ctrl+C).
-            uvicorn.run(app, host=args.host, port=args.port)
+            # log_config=None : uvicorn garde notre configuration de logs
+            # (même format pour ses lignes et les nôtres) au lieu d'imposer la sienne.
+            uvicorn.run(app, host=args.host, port=args.port, log_config=None)
 
 
 def _export(settings: config.Settings, path: Path) -> None:

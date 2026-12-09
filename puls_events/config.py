@@ -15,6 +15,7 @@ sans toucher au code :
 
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -33,6 +34,15 @@ from puls_events.service import ChatbotService, IndexingService, SearchService
 from puls_events.storage import FaissVectorStore, PostgresVectorStore, VectorStore
 
 DEFAULT_POSTGRES_DSN = "postgresql://puls:puls@localhost:5432/puls_events"  # voir docker-compose.yml
+
+# Format des lignes de log (≈ <pattern> d'un appender console Logback) :
+#   2026-12-09 10:42:01 INFO  [puls_events.service.chatbot_service] Question reçue : …
+LOG_FORMAT = "%(asctime)s %(levelname)-5s [%(name)s] %(message)s"
+LOG_DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
+
+# Bibliothèques trop bavardes en INFO (une ligne par requête HTTP…) : on ne
+# garde que leurs avertissements (≈ <logger name="org.hibernate" level="WARN"/>).
+NOISY_LOGGERS = ["httpx", "httpcore", "urllib3", "faiss"]
 
 
 @dataclass(frozen=True)
@@ -60,6 +70,8 @@ class Settings:
     thaura_api_key: str = ""
     thaura_base_url: str = "https://backend.thaura.ai/v1"  # API compatible OpenAI
     thaura_chat_model: str = "thaura"  # seul modèle de chat proposé par Thaura
+
+    log_level: str = "INFO"  # DEBUG, INFO, WARNING ou ERROR (≈ logging.level.root)
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -90,7 +102,25 @@ class Settings:
             thaura_api_key=os.getenv("THAURA_API_KEY", default.thaura_api_key),
             thaura_base_url=os.getenv("THAURA_BASE_URL", default.thaura_base_url),
             thaura_chat_model=os.getenv("THAURA_CHAT_MODEL", default.thaura_chat_model),
+            log_level=os.getenv("LOG_LEVEL", default.log_level),
         )
+
+
+def configure_logging(level: str) -> None:
+    """Configure les logs de toute l'application (≈ ``logback.xml``), une fois au démarrage.
+
+    ``logging`` est le module de log de la bibliothèque standard : il joue à la
+    fois le rôle de SLF4J (``logging.getLogger(__name__)`` dans chaque module)
+    et de Logback (niveau, format et sortie, réglés ici).
+
+    ``basicConfig`` règle le logger RACINE : un affichage dans la console
+    (sur la sortie d'erreur, pour ne pas se mélanger aux résultats des
+    commandes affichés par ``print``), avec le format ``LOG_FORMAT``. Les
+    loggers de chaque module héritent de ce réglage, comme dans Logback.
+    """
+    logging.basicConfig(level=level.upper(), format=LOG_FORMAT, datefmt=LOG_DATE_FORMAT)
+    for name in NOISY_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)
 
 
 # =============================================================================

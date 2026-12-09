@@ -11,7 +11,7 @@ pour voir l'affichage :
     uv run pytest -m evaluation -s
 
 Prérequis :
-  - la base est indexée (``uv run 4-puls-events index``) avec l'EMBEDDER du .env ;
+  - la base est indexée (``uv run puls index``) avec l'EMBEDDER du .env ;
   - le LLM du chatbot (``LLM``) et le LLM juge (``RAGAS_LLM``, mistral par
     défaut) sont disponibles.
 """

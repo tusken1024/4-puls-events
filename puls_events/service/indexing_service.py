@@ -10,6 +10,8 @@ Pas d'interface pour le service lui-même : une seule implémentation est prévu
 
 from __future__ import annotations
 
+import logging
+import time
 from dataclasses import dataclass
 
 from puls_events.chunking import Chunker
@@ -19,6 +21,10 @@ from puls_events.model import Chunk
 from puls_events.storage import VectorStore
 
 DEFAULT_BATCH_SIZE = 64  # nombre de chunks vectorisés par appel à l'API d'embedding
+
+# Un logger par module, nommé d'après le module (``__name__``) :
+# ≈ ``private static final Logger log = LoggerFactory.getLogger(Xxx.class);``
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -54,6 +60,9 @@ class IndexingService:
           - la mémoire reste limitée : grâce au générateur de la source, on ne
             charge jamais tous les événements d'un coup.
         """
+        logger.info("Début de l'indexation complète : la base est vidée")
+        # perf_counter() ≈ System.nanoTime(), mais en secondes (float).
+        start = time.perf_counter()
         self._store.clear()  # réindexation complète : on repart de zéro
 
         event_count = 0
@@ -68,11 +77,16 @@ class IndexingService:
             if len(batch) >= self._batch_size:
                 chunk_count += self._embed_and_store(batch)
                 batch = []
+                # %s = paramètres du message, comme les {} de SLF4J : le texte
+                # n'est construit que si le niveau INFO est actif.
+                logger.info("%s événements lus, %s chunks indexés", event_count, chunk_count)
 
         # Dernier lot, incomplet (s'il reste des chunks).
         if batch:
             chunk_count += self._embed_and_store(batch)
 
+        duration = time.perf_counter() - start
+        logger.info("Indexation terminée : %s événements, %s chunks en %.1f s", event_count, chunk_count, duration)
         return IndexingReport(events=event_count, chunks=chunk_count)
 
     def _embed_and_store(self, chunks: list[Chunk]) -> int:
@@ -81,6 +95,7 @@ class IndexingService:
         for chunk in chunks:
             texts.append(chunk.text)
 
+        logger.debug("Vectorisation d'un lot de %s chunks", len(texts))
         vectors = self._embedder.embed_documents(texts)  # un vecteur par texte
         self._store.add(chunks, vectors)
         return len(chunks)

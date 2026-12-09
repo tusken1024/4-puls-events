@@ -1,20 +1,12 @@
 # Puls-Events — RAG sur les événements culturels
 
 Assistant qui répond à des questions sur les événements culturels (Essonne) en
-s'appuyant sur les données **Open Agenda**. RAG = *Retrieval-Augmented
-Generation* : on retrouve d'abord les événements pertinents dans une base
-vectorielle, puis un LLM rédige la réponse à partir de ces événements.
+s'appuyant sur les données **Open Agenda**.
 
 > **État actuel** : l'indexation, la recherche sémantique, le chatbot RAG
 > (`ask`), son API REST (`serve`, §11) et son évaluation avec Ragas (§12)
 > sont en place. Le chatbot ne gère pas encore la date du jour ni
 > l'historique de conversation (voir §10).
-
-Ce README est écrit pour un·e développeur·se **Java / Spring Boot** qui découvre
-Python : chaque notion est rapprochée de son équivalent Spring. Le code suit
-volontairement une organisation « à la Java » (une interface, des
-implémentations, une classe par fichier), même quand ce n'est pas 100 %
-idiomatique en Python. Les encadrés **Approche Python** expliquent ces écarts.
 
 ---
 
@@ -28,18 +20,14 @@ uv sync
 cp .env.example .env
 ```
 
-Dans `.env`, choisis le modèle d'embedding :
-- `EMBEDDER=ollama` : modèle local, gratuit, sans clé (installer une fois le
-  modèle avec `ollama pull bge-m3`) ;
-- `EMBEDDER=mistral` : API Mistral, renseigne alors `MISTRAL_API_KEY`.
+Par défaut, tout tourne en local et sans clé (Ollama). Installer une fois les
+deux modèles :
 
-Puis le LLM qui rédige les réponses du chatbot :
-- `LLM=ollama` : modèle local `OLLAMA_CHAT_MODEL` (défaut `qwen2.5:7b`, à
-  installer avec `ollama pull qwen2.5:7b`) ;
-- `LLM=mistral` : API Mistral, modèle `MISTRAL_CHAT_MODEL` (défaut
-  `mistral-small-latest`), avec `MISTRAL_API_KEY` ;
-- `LLM=thaura` : API [Thaura](https://thaura.ai/api-platform), renseigne alors
-  `THAURA_API_KEY` (clé créée dans l'application Thaura : menu du compte → API).
+```bash
+ollama pull bge-m3 && ollama pull qwen2.5:7b
+```
+
+Pour changer de modèle ou passer par une API (Mistral, Thaura), voir §3.
 
 ```bash
 uv run pytest -v
@@ -58,23 +46,23 @@ uv run pytest -m integration -v
 Utilisation :
 
 ```bash
-uv run 4-puls-events export
+uv run puls export
 ```
 
 ```bash
-uv run 4-puls-events index
+uv run puls index
 ```
 
 ```bash
-uv run 4-puls-events search "un concert de jazz ce week-end ?"
+uv run puls search "une sortie plein air"
 ```
 
 ```bash
-uv run 4-puls-events ask "Je cherche un concert pour ce week-end en Essonne"
+uv run puls ask "un cadre pour enfants en Essonne"
 ```
 
 ```bash
-uv run 4-puls-events serve
+uv run puls serve
 ```
 
 Puis ouvrir http://127.0.0.1:8000/docs pour tester l'API dans le navigateur.
@@ -86,11 +74,11 @@ Puis ouvrir http://127.0.0.1:8000/docs pour tester l'API dans le navigateur.
 | `uv run pytest` | tests unitaires | `mvn test` |
 | `uv run pytest -m integration` | tests d'intégration | `mvn verify -Dgroups=integration` |
 | `uv run pytest -m evaluation -s` | évaluation du chatbot avec Ragas (§12) | — |
-| `uv run 4-puls-events export` | API → `data/events.json` | — |
-| `uv run 4-puls-events index` | source → chunks → vecteurs → base | un `CommandLineRunner` |
-| `uv run 4-puls-events search "…"` | recherche sémantique (chunks bruts) | — |
-| `uv run 4-puls-events ask "…"` | recherche les événements proches, puis le LLM rédige la réponse (RAG) ; affiche la réponse et ses sources | — |
-| `uv run 4-puls-events serve` | démarre l'API REST sur http://127.0.0.1:8000 (`--host`, `--port`) | `mvn spring-boot:run` |
+| `uv run puls export` | API → `data/events.json` | — |
+| `uv run puls index` | source → chunks → vecteurs → base | un `CommandLineRunner` |
+| `uv run puls search "…"` | recherche sémantique (chunks bruts) | — |
+| `uv run puls ask "…"` | recherche les événements proches, puis le LLM rédige la réponse (RAG) ; affiche la réponse et ses sources | — |
+| `uv run puls serve` | démarre l'API REST sur http://127.0.0.1:8000 (`--host`, `--port`) | `mvn spring-boot:run` |
 | `docker compose up -d` | PostgreSQL + pgvector | idem |
 
 ---
@@ -198,6 +186,19 @@ LLM=ollama              # ou mistral, thaura
 RAGAS_LLM=mistral       # juge de l'évaluation (§12) : ou ollama, thaura
 ```
 
+| Valeur | Ce qu'il faut en plus dans `.env` |
+|---|---|
+| `EMBEDDER=ollama` | rien (modèle `OLLAMA_MODEL`, défaut `bge-m3`, installé avec `ollama pull`) |
+| `EMBEDDER=mistral` | `MISTRAL_API_KEY` |
+| `LLM=ollama` | rien (modèle `OLLAMA_CHAT_MODEL`, défaut `qwen2.5:7b`, installé avec `ollama pull`) |
+| `LLM=mistral` | `MISTRAL_API_KEY` (modèle `MISTRAL_CHAT_MODEL`, défaut `mistral-small-latest`) |
+| `LLM=thaura` | `THAURA_API_KEY`, créée dans l'application [Thaura](https://thaura.ai/api-platform) (menu du compte → API) |
+| `VECTOR_STORE=postgres` | base démarrée avec `docker compose up -d` |
+
+> Changer d'`EMBEDDER` (ou de `OLLAMA_MODEL`) impose de relancer
+> `uv run puls index` : les vecteurs de deux modèles différents ne se
+> mélangent pas.
+
 `config.py` lit ces valeurs et instancie la bonne classe :
 
 ```python
@@ -228,6 +229,31 @@ def create_vector_store(settings: Settings, dimension: int) -> VectorStore:
 > - **Pas d'interface partout.** `HtmlCleaner`, `IndexingService` et
 >   `SearchService` n'ont qu'une implémentation prévue : pas d'interface,
 >   comme un `@Service` sans interface en Spring.
+
+### Logs (`logging`, ≈ SLF4J + Logback)
+
+Le module standard `logging` fait à la fois le rôle de SLF4J et de Logback :
+aucune dépendance à ajouter. Les trois services (`IndexingService`,
+`SearchService`, `ChatbotService`) écrivent des logs ; les résultats des
+commandes restent affichés par `print` (≈ `System.out`).
+
+```
+2026-12-09 10:42:01 INFO  [puls_events.service.chatbot_service] Question reçue : 'un concert ce week-end ?'
+2026-12-09 10:42:01 INFO  [puls_events.service.chatbot_service] 5 chunks trouvés, envoi du prompt au LLM
+2026-12-09 10:42:07 INFO  [puls_events.service.chatbot_service] Réponse du LLM reçue en 6.2 s
+```
+
+| Java | Python |
+|---|---|
+| `LoggerFactory.getLogger(Xxx.class)` | `logger = logging.getLogger(__name__)` en haut du module |
+| `log.info("{} chunks", n)` | `logger.info("%s chunks", n)` |
+| `logback.xml` | `config.configure_logging()`, appelée au démarrage dans `main.py` |
+| `logging.level.root=DEBUG` | `LOG_LEVEL=DEBUG` dans `.env` (affiche aussi le score de chaque résultat de recherche) |
+| `<logger name="org.hibernate" level="WARN"/>` | `NOISY_LOGGERS` dans `config.py` (`httpx`, `urllib3`…) |
+
+Les logs partent sur la **sortie d'erreur** : `uv run puls ask "…" 2>/dev/null`
+n'affiche que la réponse. Avec `serve`, uvicorn utilise le même format
+(`log_config=None`).
 
 ---
 
@@ -383,7 +409,7 @@ le serveur.
 > modèles ne sont pas comparables, même avec la même dimension (1024 pour
 > mistral-embed comme pour bge-m3). La question doit être vectorisée avec le
 > même modèle que les chunks : après un changement d'`EMBEDDER`, relancer
-> `uv run 4-puls-events index`.
+> `uv run puls index`.
 
 > **Approche Python — création paresseuse.** Le constructeur de
 > `MistralAIEmbeddings` télécharge un tokenizer depuis HuggingFace. On ne le
@@ -574,8 +600,8 @@ Le chatbot est exposé en HTTP avec [FastAPI](https://fastapi.tiangolo.com/)
 (≈ Spring MVC) et servi par **uvicorn** (≈ Tomcat embarqué).
 
 ```bash
-uv run 4-puls-events serve                          # http://127.0.0.1:8000
-uv run 4-puls-events serve --host 0.0.0.0 --port 9000
+uv run puls serve                          # http://127.0.0.1:8000
+uv run puls serve --host 0.0.0.0 --port 9000
 ```
 
 | Méthode | Chemin | Rôle |
