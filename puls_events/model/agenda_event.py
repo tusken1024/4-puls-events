@@ -19,10 +19,6 @@ from typing import Any
 # =============================================================================
 # Value Objects
 # =============================================================================
-#
-# ``@dataclass(frozen=True)`` génère constructeur, ``==`` et affichage ;
-# ``frozen=True`` rend l'objet immuable.
-#
 
 
 @dataclass(frozen=True)
@@ -80,9 +76,6 @@ class AgendaEvent:
 
     Reprend les 56 champs de l'API, avec des types riches (datetime, tuples,
     objets-valeurs) au lieu des chaînes brutes.
-
-    Les collections sont des tuples et non des lists : une list resterait
-    modifiable malgré ``frozen=True``.
     """
 
     # --- Id ---

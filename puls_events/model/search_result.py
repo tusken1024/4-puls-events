@@ -16,8 +16,7 @@ class SearchResult:
     """Un résultat de recherche : le chunk trouvé et son score de similarité.
 
     ``score`` = similarité cosinus, entre -1 et 1 : plus c'est proche de 1,
-    plus le chunk ressemble à la question. Les deux bases (FAISS, PostgreSQL)
-    renvoient le même type de score, pour être interchangeables.
+    plus le chunk ressemble à la question.
     """
 
     chunk: Chunk

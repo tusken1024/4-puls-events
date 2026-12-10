@@ -1,6 +1,4 @@
 """Couche MODÈLE : objets de données partagés par toutes les couches.
-
-Les classes sont ré-exportées : ``from puls_events.model import AgendaEvent``.
 """
 
 from puls_events.model.agenda_event import AgendaEvent, CodedLabel, GeoPoint, Registration, Timing
