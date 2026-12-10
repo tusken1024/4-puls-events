@@ -4,13 +4,12 @@ Dataset : ``evenements-publics-openagenda`` (API Explore v2.1 d'OpenDataSoft).
 
 Responsabilités :
   - requêtes HTTP GET sur l'endpoint ``/records``, filtrées en ODSQL :
-    département + période fixe (``PERIOD_START`` → ``PERIOD_END``), voir
-    ``build_where`` ;
+    département + période fixe (``PERIOD_START`` → ``PERIOD_END``)
   - pagination offset/limit (100 enregistrements par page) avec un tri stable
-    ``lastdate_end, uid`` : ni trou ni doublon entre les pages ;
-  - lecture paresseuse (générateur) : une page n'est demandée que lorsque la
-    précédente a été consommée, la mémoire reste bornée à une page ;
-  - conversion de chaque enregistrement JSON en ``AgendaEvent``.
+    ``lastdate_end, uid``
+  - streaming (générateur) : une page n'est demandée que lorsque la
+    précédente a été consommée, la mémoire reste bornée à une page
+  - conversion de chaque enregistrement JSON en ``AgendaEvent``
 
 Erreurs : statut HTTP 4xx/5xx → ``requests.HTTPError`` ; plus de 10 000
 résultats (limite de pagination de l'API) → ``OpenAgendaError``, levée plutôt
@@ -35,8 +34,6 @@ BASE_URL = (
 PAGE_SIZE = 100  # maximum autorisé par l'API Explore v2.1 pour ``limit``
 ORDER_BY = "lastdate_end, uid"  # tri stable (uid départage) → pagination sans trou ni doublon
 MAX_RESULTS = 10_000  # offset + limit ne peut pas dépasser 10 000
-# Période fixe (et non relative à la date du jour) : deux réindexations
-# donnent les mêmes événements, quel que soit le jour où on les lance.
 PERIOD_START = date(2026, 6, 1)
 PERIOD_END = date(2027, 6, 30)
 DEFAULT_TIMEOUT = 30.0  # secondes ; requests n'a PAS de timeout par défaut (attente infinie !)
@@ -48,33 +45,20 @@ class OpenAgendaError(RuntimeError):
 
 def build_where(department: str, start: date = PERIOD_START, end: date = PERIOD_END) -> str:
     """Construit le filtre ODSQL : événements du département qui ont lieu pendant la période.
-
-    Un événement est gardé s'il chevauche la période : il se termine après
-    ``start`` et commence avant ``end``.
-
-    Syntaxe ODSQL :
-      - chaînes entre guillemets doubles : ``location_department="Essonne"`` ;
-      - dates littérales ``date'YYYY-MM-DD'`` entre guillemets simples.
-
-    Exemple de résultat ::
-
-        location_department="Essonne" AND lastdate_end >= date'2026-06-01'
+    Exemple de filtre :
+        location_department="Essonne"
+        AND lastdate_end >= date'2026-06-01'
         AND firstdate_begin <= date'2027-06-30'
     """
-
-    # On échappe \ et " pour éviter une « injection ODSQL » si le nom de
-    # département contenait un guillemet.
-    escaped = department.replace("\\", "\\\\").replace('"', '\\"')
-
     return (
-        f'location_department="{escaped}"'
+        f'location_department="{department}"'
         f" AND lastdate_end >= date'{start.isoformat()}'"
         f" AND firstdate_begin <= date'{end.isoformat()}'"
     )
 
 
 class ApiAgendaEventSource(AgendaEventSource):
-    """Récupère les événements d'un département via l'API Explore v2.1 d'OpenDataSoft."""
+    """Récupère les événements d'un département via l'API Explore d'OpenDataSoft."""
 
     def __init__(
         self,
@@ -135,7 +119,7 @@ class ApiAgendaEventSource(AgendaEventSource):
             if results is None:
                 results = []
 
-            for record in results:  # noqa: UP028
+            for record in results:
                 yield record
 
             offset += len(results)

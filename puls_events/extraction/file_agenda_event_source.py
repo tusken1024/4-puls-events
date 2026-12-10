@@ -32,7 +32,7 @@ class FileAgendaEventSource(AgendaEventSource):
         Générateur (``yield``) : le fichier n'est lu qu'au premier élément
         demandé, et chaque ``AgendaEvent`` n'est créé qu'à la demande.
         """
-        # Le fichier est lu en entier : il tient en mémoire (~3 000 événements).
+        # Le fichier est lu en entier : il tient en mémoire (~2 000 événements).
         data = json.loads(self._path.read_text(encoding="utf-8"))
 
         # Deux formats possibles :

@@ -28,8 +28,8 @@ from puls_events.chunking.chunker import Chunker
 from puls_events.chunking.html_cleaner import HtmlCleaner
 from puls_events.model import AgendaEvent, Chunk
 
-DEFAULT_CHUNK_SIZE = 800  # caractères (≈ 200 tokens) : la plupart des événements tiennent en 1 chunk
-DEFAULT_CHUNK_OVERLAP = 100  # caractères répétés entre deux chunks consécutifs
+DEFAULT_CHUNK_SIZE = 800  # la plupart des événements tiennent en 1 chunk
+DEFAULT_CHUNK_OVERLAP = 100  # chevauchement entre deux chunks consécutifs
 
 
 class RecursiveTextChunker(Chunker):

@@ -1,7 +1,6 @@
 """Interface de la couche EXTRACTION : sources des événements.
 
-Fournit les événements culturels à indexer, sans que le reste de
-l'application sache d'où ils viennent. Le choix de la source se fait par
+Fournit les événements culturels à indexer. Le choix de la source se fait par
 ``EVENTS_SOURCE`` dans la configuration.
 
 Deux implémentations : ``ApiAgendaEventSource`` (appel web) et
@@ -21,7 +20,7 @@ class AgendaEventSource(ABC):
 
     @abstractmethod
     def fetch_events(self) -> Iterator[AgendaEvent]:
-        """Renvoie les événements un par un (lazy loading).
+        """Renvoie les événements un par un, en streaming (générateur).
 
         Les événements sont produits au fur et à mesure de la consommation :
         on n'a jamais besoin de tous les avoir en mémoire en même temps.

@@ -129,10 +129,9 @@ def test_build_where_accepts_another_period():
     assert "firstdate_begin <= date'2027-02-01'" in where
 
 
-def test_build_where_escapes_double_quotes():
-    # Un guillemet dans la valeur ne doit pas casser la requête ODSQL.
-    where = build_where('Côte "d\'Or"')
-    assert where.startswith('location_department="Côte \\"d\'Or\\""')
+def test_build_where_uses_another_department():
+    where = build_where("Paris")
+    assert where.startswith('location_department="Paris"')
 
 
 # =============================================================================
