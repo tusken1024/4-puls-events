@@ -8,14 +8,14 @@ RAG = Retrieval-Augmented Generation, en trois étapes :
 
 Le LLM ne cherche rien lui-même : il lit les événements qu'on lui fournit,
 garde ceux qui répondent vraiment à la question et rédige une réponse en
-français. Les consignes lui interdisent d'inventer des événements.
+français.
 
 ``ask`` renvoie un ``ChatbotAnswer`` : le texte du LLM et la liste des
 événements qu'il a reçus (les « sources »). Ce format structuré convient à la
-ligne de commande comme à une future API REST (conversion directe en JSON).
+ligne de commande comme à une API REST (conversion directe en JSON).
 
 Volontairement simple pour l'instant :
-  - pas d'historique de conversation : chaque question est traitée seule ;
+  - pas d'historique de conversation : chaque question est traitée seule
   - pas de gestion de date : le LLM ne connaît pas la date du jour.
 """
 

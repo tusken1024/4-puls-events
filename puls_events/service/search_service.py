@@ -1,7 +1,6 @@
 """Service de RECHERCHE : question en texte → chunks les plus pertinents.
 
-C'est la partie « Retrieval » du RAG. L'étape suivante (génération de la
-réponse par un LLM) s'appuiera sur ce service.
+C'est la partie « Retrieval » du RAG.
 """
 
 from __future__ import annotations
@@ -32,7 +31,6 @@ class SearchService:
         query_vector = self._embedder.embed_query(question)
         results = self._store.search(query_vector, k)
 
-        # DEBUG : détail utile pour régler la recherche, masqué par défaut (LOG_LEVEL=INFO).
         for result in results:
             logger.debug("Score %.3f : %s", result.score, result.chunk.metadata.get("title"))
         return results

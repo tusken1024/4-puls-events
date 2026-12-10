@@ -1,11 +1,9 @@
-"""Service d'INDEXATION : orchestre les couches extraction → découpage → vectorisation → stockage.
+"""Service d'INDEXATION :
+orchestre les couches extraction → découpage → vectorisation → stockage.
 
 Le service reçoit ses 4 dépendances dans son constructeur et ne connaît QUE
-leurs interfaces : il ne sait pas si les événements viennent du web ou d'un
-fichier, ni si la base est FAISS ou PostgreSQL. C'est la configuration
-(``puls_events/config.py``) qui choisit les implémentations.
-
-Pas d'interface pour le service lui-même : une seule implémentation est prévue.
+leurs interfaces : c'est la configuration(``puls_events/config.py``) qui
+choisit les implémentations.
 """
 
 from __future__ import annotations
@@ -54,9 +52,8 @@ class IndexingService:
         """Vide la base, puis lit, découpe, vectorise et stocke tous les événements.
 
         Les chunks sont traités par LOTS (``batch_size``) :
-          - un seul appel à l'API d'embedding par lot, au lieu d'un par chunk ;
-          - la mémoire reste limitée : grâce au générateur de la source, on ne
-            charge jamais tous les événements d'un coup.
+          - un seul appel à l'API d'embedding par lot, au lieu d'un par chunk
+          - l'utilisation mémoire reste limitée : grâce au streaming de la source
         """
         logger.info("Début de l'indexation complète : la base est vidée")
         start = time.perf_counter()
