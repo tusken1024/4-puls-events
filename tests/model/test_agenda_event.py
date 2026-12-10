@@ -1,14 +1,4 @@
-"""Tests unitaires du modèle AgendaEvent (sans réseau).
-
-Comment pytest trouve les tests :
-  - fichiers nommés ``test_*.py`` dans le dossier ``tests/`` (configuré dans
-    pyproject.toml : ``testpaths``) ;
-  - fonctions nommées ``test_*`` → chacune est un test.
-Pas besoin de classe de test : une simple fonction suffit.
-
-Assertions : on utilise le mot-clé ``assert`` de Python. pytest réécrit ces
-assert pour afficher le détail des valeurs comparées en cas d'échec.
-"""
+"""Tests unitaires du modèle AgendaEvent (sans réseau)."""
 
 from datetime import UTC, datetime, timedelta, timezone
 
@@ -17,13 +7,12 @@ import pytest
 from puls_events.model import AgendaEvent, CodedLabel, GeoPoint, Registration, Timing
 
 
-# ``**overrides`` récupère tous les arguments nommés passés à la fonction dans
-# un dict. Appel : make_record(age_min=3, status=None)
-#   → overrides vaut {"age_min": 3, "status": None}.
-# La fonction renvoie un enregistrement valide par défaut, dont chaque test
-# remplace seulement les champs qui l'intéressent.
 def make_record(**overrides):
-    """Enregistrement brut calqué sur une vraie réponse de l'API."""
+    """Enregistrement brut calqué sur une vraie réponse de l'API.
+
+    Chaque test remplace seulement les champs qui l'intéressent :
+    ``make_record(age_min=3, status=None)``.
+    """
     record = {
         "uid": "34528679",
         "slug": "challenge-forindustrie-953465",
@@ -82,7 +71,7 @@ def make_record(**overrides):
         "registration": '[{"type": "link", "value": "https://example.org/inscription"}]',
         "links": '[{"link": "https://youtu.be/abc", "data": {"html": "<iframe></iframe>"}}]',
     }
-    record.update(overrides)  # copie les valeurs de overrides dans record
+    record.update(overrides)
     return record
 
 
@@ -104,7 +93,7 @@ def test_from_record_keeps_html_untouched():
 
 
 def test_from_record_parses_dates():
-    # Les datetime sont comparés avec leur fuseau : +00:00 → UTC
+    # +00:00 → UTC
     event = AgendaEvent.from_record(make_record())
     assert event.lastdate_end == datetime(2025, 12, 2, 10, 30, tzinfo=UTC)
     assert event.updatedat == datetime(2025, 10, 26, 18, 3, 22, tzinfo=UTC)
@@ -119,10 +108,9 @@ def test_from_record_parses_json_string_fields():
         begin=datetime(2025, 12, 2, 9, 30, tzinfo=paris),
         end=datetime(2025, 12, 2, 11, 30, tzinfo=paris),
     )
-    assert event.timings == (expected_timing,)  # tuple d'un seul élément : la virgule est obligatoire
+    assert event.timings == (expected_timing,)
 
     # "Programm\u00e9" (échappement unicode JSON) est bien décodé en "Programmé".
-    # Les dataclasses comparent champ par champ avec ==.
     assert event.status == CodedLabel(id=1, labels={"fr": "Programmé", "en": "Scheduled"})
     assert event.status.fr == "Programmé"
     assert event.attendancemode is not None
@@ -150,9 +138,7 @@ def test_from_record_parses_coordinates():
     assert event.location_coordinates == GeoPoint(lat=48.429077, lon=2.148494)
 
 
-# ``@pytest.mark.parametrize`` : le test est exécuté une fois par valeur (ici None puis ""), et le paramètre
-# ``empty`` de la fonction reçoit la valeur. Le rapport affiche
-# ``[None]`` et ``[]`` comme deux tests distincts.
+# Exécuté deux fois : avec None, puis avec "".
 @pytest.mark.parametrize("empty", [None, ""])
 def test_from_record_handles_empty_optional_fields(empty):
     record = make_record(
@@ -191,10 +177,6 @@ def test_from_record_tolerates_missing_keys():
 
 def test_agenda_event_is_frozen():
     event = AgendaEvent.from_record(make_record())
-    # ``with pytest.raises(X):`` : le test échoue si le bloc indenté ne lève
-    # PAS l'exception attendue.
-    # frozen=True lève FrozenInstanceError (sous-classe d'AttributeError).
+    # FrozenInstanceError est une sous-classe d'AttributeError.
     with pytest.raises(AttributeError):
-        # « type: ignore » dit à l'analyseur de types d'ignorer l'erreur
-        # volontaire sur cette ligne.
         event.title_fr = "autre"  # type: ignore[misc]

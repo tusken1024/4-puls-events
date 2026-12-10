@@ -14,9 +14,7 @@ français.
 événements qu'il a reçus (les « sources »). Ce format structuré convient à la
 ligne de commande comme à une API REST (conversion directe en JSON).
 
-Volontairement simple pour l'instant :
-  - pas d'historique de conversation : chaque question est traitée seule
-  - pas de gestion de date : le LLM ne connaît pas la date du jour.
+Pas de gestion de date pour l'instant : le LLM ne connaît pas la date du jour.
 """
 
 from __future__ import annotations

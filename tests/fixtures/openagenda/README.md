@@ -12,9 +12,7 @@ de 3 événements avec une taille de page de 2 :
 ## Origine
 
 Extraits d'un **vrai appel** à l'API (décembre 2026, filtre Essonne), triés par
-`lastdate_end, uid` comme le ferait l'API. Les 57 champs de chaque
-enregistrement sont conservés, avec les champs JSON encodés en chaîne, comme
-dans la vraie réponse.
+`lastdate_end, uid` comme le ferait l'API.
 
 | uid | Événement | Pourquoi il est là |
 |---|---|---|

@@ -4,7 +4,6 @@ Le vrai ``SearchService`` est utilisé, mais avec un faux embedder et une
 fausse base vectorielle (voir ``tests/fakes.py``) : on choisit à l'avance les
 événements « trouvés », puis on vérifie le prompt envoyé au LLM.
 
-Le test avec un vrai LLM est dans ``test_chatbot_service_integration.py``.
 """
 
 import dataclasses

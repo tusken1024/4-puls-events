@@ -1,6 +1,6 @@
 """Tests UNITAIRES de ``MistralEmbedder``.
 
-Un faux modèle LangChain (``FakeRecordingEmbeddings``) remplace l'API Mistral :
+Un Fake (``FakeRecordingEmbeddings``) remplace l'API Mistral :
 aucun appel réseau.
 """
 

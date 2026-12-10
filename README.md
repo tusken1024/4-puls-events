@@ -9,7 +9,7 @@ LLM rédige la réponse **uniquement** à partir de ces événements.
 
 > **État actuel** : indexation, recherche sémantique, chatbot (`ask`), API REST
 > (`serve`) et évaluation avec Ragas sont en place. Le chatbot ne gère pas
-> encore la date du jour ni l'historique de conversation (voir §9).
+> encore la date du jour (voir §9).
 
 ---
 
@@ -71,9 +71,9 @@ QUESTION (uv run puls ask "…"  ou  POST /ask)
 
 | Étape du RAG | Ce qui se passe |
 |---|---|
-| **Retrieval** (recherche) | la question est vectorisée ; la base renvoie les 5 chunks les plus proches (similarité cosinus) |
+| **Retrieval** (recherche) | la question est vectorisée ; la base renvoie les 5 chunks les plus pertinents|
 | **Augmented** (prompt) | consignes + événements trouvés + question |
-| **Generation** (réponse) | le LLM écarte les événements hors sujet et rédige la réponse, sans rien inventer |
+| **Generation** (réponse) | le LLM écarte les événements hors sujet et rédige la réponse |
 
 ---
 
@@ -87,7 +87,7 @@ couches du dessus ne connaissent que ces interfaces.
                       main.py   (ligne de commande)
                          │   └─ serve ─► api.py ─► web/ChatbotRoute        ← WEB
                          │
-                      config.py (lit le .env et assemble les objets)
+                      config.py (lit le .env et fabrique les objets)
                          │
         ┌────────────────┴────────────────┬──────────────────────┐
         │                                 │                      │
@@ -108,7 +108,7 @@ couches du dessus ne connaissent que ces interfaces.
 | Découpage | `chunking/` | transformer un événement en chunks | découpeur récursif LangChain + nettoyage HTML |
 | Vectorisation | `embedding/` | transformer un texte en vecteur | Ollama `bge-m3` (local), Mistral `mistral-embed` (API) |
 | Stockage | `storage/` | stocker et rechercher les vecteurs | FAISS (fichiers locaux), PostgreSQL + pgvector |
-| Service | `service/` | orchestrer les couches | indexation, recherche, chatbot |
+| Service | `service/` | orchestrer les couches basses | indexation, recherche, chatbot |
 | Web | `web/`, `api.py` | exposer le chatbot en HTTP | FastAPI |
 | Configuration | `config.py` | choisir et assembler les implémentations | — |
 
@@ -155,16 +155,9 @@ Tout se règle dans `.env` :
 
 ## 5. Données
 
-- **Source** : jeu de données OpenDataSoft `evenements-publics-openagenda`,
-  filtré sur l'Essonne et sur une **période fixe**, du 1er juin 2026 au
-  30 juin 2027 (événements qui ont lieu, au moins en partie, pendant cette
-  période) : environ 6 mois de passé et 6 mois de futur autour de
-  mi-décembre 2026. Une période fixe, et non relative à la date du jour,
-  garantit que deux réindexations donnent les mêmes données.
-- **Répartition** : la majorité des événements sont dans le passé (pic en
-  septembre 2026, rentrée culturelle). Le futur est peu rempli, car les
-  organisateurs publient leurs événements sur Open Agenda quelques semaines
-  avant leur date : réindexer régulièrement pour l'enrichir.
+- **Source** : OpenDataSoft `evenements-publics-openagenda`, Essonne, du
+  1er juin 2026 au 30 juin 2027.
+- **Répartition** : surtout du passé (pic en septembre 2026), peu de futur.
 - **Pagination** : 100 événements par page, tri stable pour éviter doublons et
   oublis entre pages.
 - **Travail hors ligne** : `export` sauvegarde les données brutes dans
@@ -196,7 +189,7 @@ uv run puls serve
 |---|---|---|
 | `POST` | `/ask` | pose une question, renvoie la réponse et ses sources en JSON |
 | `GET` | `/health` | vérifie que le serveur répond |
-| `GET` | `/docs` | documentation interactive, générée automatiquement par FastAPI |
+| `GET` | `/docs` | documentation swagger |
 
 ```bash
 curl -X POST http://127.0.0.1:8000/ask \
@@ -249,8 +242,8 @@ Les tests suivent l'arborescence du code (`tests/model/`, `tests/service/`…).
 | configuration | bon paramètre → bonne implémentation ; clé manquante → erreur claire |
 
 **Résultats des tests d'intégration :**
-- ✅ vraie API Open Agenda : 2 006 événements sur la période (10 décembre 2026) ;
-- ✅ contrat de stockage sur la vraie base PostgreSQL + pgvector ;
+- ✅ vraie API Open Agenda : 2 006 événements sur la période (10 décembre 2026)
+- ✅ contrat de stockage sur la vraie base PostgreSQL + pgvector
 - ✅ Ollama `bge-m3` : « Où écouter de la musique ? » est plus proche de
   « Concert de jazz » que de « Exposition de peinture », sans mot commun ;
 - ✅ chatbot avec Ollama et avec Thaura : la réponse cite une ville connue
@@ -271,23 +264,11 @@ uv run pytest -m evaluation -s
 ```
 
 - **Jeu de test** (`tests/evaluation/dataset.json`) : 12 questions annotées à
-  la main (réponse attendue + événements attendus), dont 2 dont la bonne
-  réponse est « aucun événement » (hors sujet, événement hors période).
-  Les questions couvrent toute la période, passé et futur (juin 2026 → mai
-  2027). À reconstruire à chaque changement de période : un événement sorti
-  de la période ne peut plus être retrouvé.
+  la main (réponse et événements attendus), dont 2 sans bonne réponse (hors
+  sujet, hors période).
 - **Juge** : choisi par `RAGAS_LLM`, indépendamment du LLM du chatbot.
-- **Chaque essai est conservé** dans `data/evaluation/`, sans écraser les
-  précédents :
-
-| Fichier | Contenu |
-|---|---|
-| `ragas_results_2026-12-09_14h05.csv` | détail de l'essai : une ligne par question (réponse, chunks, notes) |
-| `ragas_history.csv` | une ligne par essai : date, paramètres et moyennes, pour comparer les essais |
-
-Paramètres enregistrés : modèle du chatbot, modèle juge, embedder, base,
-nombre de chunks (`top_k`), taille des chunks, empreinte du prompt (elle
-change dès que le texte du prompt change) et nombre de questions.
+- **Historique** : chaque essai est conservé dans `data/evaluation/`, avec ses
+  paramètres, pour comparer les essais.
 
 | Métrique | Question posée | Partie évaluée |
 |---|---|---|
@@ -299,9 +280,8 @@ change dès que le texte du prompt change) et nombre de questions.
 
 ### Résultats (10 décembre 2026)
 
-Données du 1er juin 2026 au 30 juin 2027 (2 006 événements), chatbot Ollama
-`qwen2.5:7b`, embedder `bge-m3`, base FAISS, juge Thaura (essai
-`2026-12-10_12h28`) :
+2 006 événements, chatbot Ollama `qwen2.5:7b`, embedder `bge-m3`, base FAISS,
+juge Thaura :
 
 | Métrique | Moyenne |
 |---|---|
@@ -311,23 +291,12 @@ Données du 1er juin 2026 au 30 juin 2027 (2 006 événements), chatbot Ollama
 | context_recall | 0,88 |
 | retrieval_recall | 1,00 |
 
-| Constat | Explication |
-|---|---|
-| **La recherche est le point fort** | les 10 questions qui attendent des événements les retrouvent tous (`retrieval_recall` = 1), dans le passé comme dans le futur ; les moyennes de précision et de rappel sont tirées vers le bas par la question hors sujet, notée 0 par construction |
-| **Le chatbot reste dans son rôle** | hors sujet (« capitale du Japon ? ») ou événement hors période (Dumbo, février 2026) : il répond qu'il n'a rien trouvé, sans inventer |
-| **Réponse incomplète sur plusieurs événements** | pour le concert du Val Fleury (4 groupes, 4 événements), la réponse n'en cite que 3 (`context_recall` = 0,6) |
-| **`answer_relevancy` plus faible sur les listes** | quand le chatbot répond par une liste (« Voici les événements… ») plutôt que par une phrase, la note baisse (0,54 pour le ciné-concert) |
-| **Variabilité du juge** | deux exécutions varient de quelques centièmes : comparer les tendances avec le même juge |
-
-L'essai précédent (`2026-12-09_13h03` : 0,68 / 0,72 / 0,83 / 0,86 / 1,00)
-portait sur l'ancienne période et un autre jeu de questions : les chiffres ne
-se comparent pas directement.
-
-**Difficultés rencontrées :** Ragas remplace silencieusement les erreurs du
-juge par des notes vides ; le juge est donc vérifié avant l'évaluation, pour
-qu'une clé invalide ou un compte sans crédit échoue tout de suite avec un
-message clair. Les appels parallèles au juge sont limités pour éviter les
-erreurs de débit (`429`).
+- **La recherche est le point fort** : tous les événements attendus sont
+  retrouvés, dans le passé comme dans le futur.
+- **Le chatbot n'invente pas** : hors sujet ou hors période, il répond qu'il
+  n'a rien trouvé.
+- **La génération est à améliorer** : réponses parfois incomplètes ou sous
+  forme de liste, moins bien notées.
 
 ---
 
@@ -335,9 +304,8 @@ erreurs de débit (`429`).
 
 | Limite actuelle | Prochaine étape |
 |---|---|
-| le chatbot ne connaît pas la date du jour | ajouter la date dans le prompt et écarter les événements passés |
-| pas d'historique : « et le dimanche ? » perd le contexte | mémoriser la conversation |
-| `faithfulness` moyen (0,68) | ajuster le prompt et comparer les essais dans `ragas_history.csv` |
 | critères (ville, dates, âge) traités uniquement par la recherche sémantique | extraire ces filtres de la question avant la recherche |
-| 12 questions d'évaluation | enrichir le jeu de test et le relancer après chaque changement |
+| le chatbot ne connaît pas la date du jour | ajouter la date dans le prompt et écarter les événements passés |
 | lancement manuel de l'API | image Docker « clé en main » |
+| 12 questions d'évaluation | enrichir le jeu de test et le relancer après chaque changement |
+| `faithfulness` moyen (0,68) | ajuster le prompt et comparer les essais dans `ragas_history.csv` |

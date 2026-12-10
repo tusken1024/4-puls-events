@@ -1,7 +1,6 @@
 """Test d'INTÉGRATION de ``ApiAgendaEventSource`` : appelle la vraie API OpenDataSoft.
 
-Réseau requis. Exclu par défaut via ``addopts = "-m 'not integration'"`` dans
-pyproject.toml. Lancement explicite : ``uv run pytest -m integration -v``.
+Réseau requis, exclu par défaut. Lancement : ``uv run pytest -m integration -v``.
 """
 
 import pytest
@@ -17,7 +16,7 @@ def test_real_api_returns_essonne_events_of_the_period():
 
     assert len(events) > 0, "aucun événement renvoyé par l'API"
 
-    seen_uids = set()  # ensemble vide : chaque valeur n'y apparaît qu'une fois
+    seen_uids = set()
     previous_end = None
     for event in events:
         assert event.uid not in seen_uids, "doublons dans la pagination"
@@ -34,5 +33,5 @@ def test_real_api_returns_essonne_events_of_the_period():
             assert event.lastdate_end >= previous_end, "tri lastdate_end non respecté"
         previous_end = event.lastdate_end
 
-    # print visible seulement avec ``pytest -s`` (sinon pytest capture la sortie)
+    # Visible seulement avec ``pytest -s``.
     print(f"\n{len(events)} événements récupérés")

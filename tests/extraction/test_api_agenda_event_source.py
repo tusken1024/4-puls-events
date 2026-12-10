@@ -21,8 +21,6 @@ from inspect import isabstract
 import pytest
 import requests
 
-# ``responses`` : librairie de mock HTTP pour ``requests`` (dépendance de dev).
-# ``matchers`` permet de dire « cette réponse ne correspond qu'à telle requête ».
 import responses
 from responses import matchers
 
@@ -55,9 +53,6 @@ EXPECTED_WHERE = (
 # =============================================================================
 
 
-# Fixture avec ``yield`` : le code avant ``yield`` s'exécute avant le test
-# (préparation), la valeur produite est injectée dans le test, le code après
-# s'exécute à la fin du test (nettoyage). Ici, la fin du ``with`` fait le nettoyage.
 @pytest.fixture
 def mocked_api() -> Iterator[responses.RequestsMock]:
     """Active le faux serveur HTTP pendant la durée d'un test.
@@ -84,7 +79,6 @@ def register_page(api: responses.RequestsMock, payload: dict, offset: int) -> No
     paramètres. Si le client envoyait un mauvais filtre, un mauvais tri ou un
     mauvais offset, aucune réponse ne correspondrait et le test échouerait.
     Chaque test qui appelle cette fonction vérifie donc aussi le filtre et le tri.
-    Les valeurs sont des chaînes car une query string ne contient que du texte.
     """
     api.get(
         BASE_URL,
@@ -140,9 +134,8 @@ def test_build_where_uses_another_department():
 
 
 def test_client_implements_interface():
-    assert isabstract(AgendaEventSource)  # la « interface » est bien abstraite
-    assert issubclass(ApiAgendaEventSource, AgendaEventSource)  # hérite de l'interface
-    # Instancier une classe abstraite (ABC) est impossible : TypeError
+    assert isabstract(AgendaEventSource)
+    assert issubclass(ApiAgendaEventSource, AgendaEventSource)
     with pytest.raises(TypeError):
         AgendaEventSource()  # type: ignore[abstract]
 
@@ -153,7 +146,7 @@ def test_client_implements_interface():
 
 
 def test_fetch_events_reads_all_pages_from_endpoint(mocked_api, client, load_json_fixture):
-    # ``load_json_fixture`` vient de conftest.py : injecté par nom de paramètre.
+    # ``load_json_fixture`` : fixture définie dans conftest.py.
     register_page(mocked_api, load_json_fixture("openagenda/page_1.json"), offset=0)
     register_page(mocked_api, load_json_fixture("openagenda/page_2.json"), offset=2)
 
@@ -172,7 +165,6 @@ def test_fetch_events_maps_fixture_json_to_model(mocked_api, client, load_json_f
     register_page(mocked_api, load_json_fixture("openagenda/page_1.json"), offset=0)
     register_page(mocked_api, load_json_fixture("openagenda/page_2.json"), offset=2)
 
-    # Range les événements dans un dictionnaire, avec l'uid comme clé.
     events = {}
     for event in client.fetch_events():
         events[event.uid] = event
@@ -267,16 +259,16 @@ def test_fetch_events_sends_timeout(mocked_api):
     assert mocked_api.calls[0].request.req_kwargs["timeout"] == 5
 
 
-def test_fetch_events_is_lazy(mocked_api, client, load_json_fixture):
-    # Démontre le comportement « générateur » : aucun appel HTTP tant qu'on
-    # ne consomme pas, puis une page de plus seulement quand on en a besoin.
+def test_fetch_events_streams_pages(mocked_api, client, load_json_fixture):
+    # Streaming : aucun appel HTTP tant qu'on ne consomme pas, puis une page de
+    # plus seulement quand on en a besoin.
     register_page(mocked_api, load_json_fixture("openagenda/page_1.json"), offset=0)
     register_page(mocked_api, load_json_fixture("openagenda/page_2.json"), offset=2)
 
     iterator = client.fetch_events()
     assert len(mocked_api.calls) == 0  # l'appel seul n'a rien téléchargé
 
-    next(iterator)  # ``next`` demande l'élément suivant : ici le 1er événement
+    next(iterator)  # 1er événement
     assert len(mocked_api.calls) == 1  # 1re page téléchargée (2 événements)
 
     next(iterator)  # 2e événement : il est déjà dans la 1re page
@@ -296,18 +288,15 @@ def test_fetch_events_raises_on_http_error(mocked_api, client):
     # requests qui lève l'erreur.
     mocked_api.get(BASE_URL, status=503)
 
-    # ``pytest.raises`` : le test réussit seulement si cette erreur est levée.
     with pytest.raises(requests.HTTPError, match="503"):
         list(client.fetch_events())
 
 
 def test_fetch_events_rejects_total_above_limit(mocked_api, client, load_json_fixture):
-    # Personnalisation EN MÉMOIRE de la fixture pour un cas limite, sans créer
-    # un fichier de plus : on part de la vraie page et on gonfle total_count.
+    # On part de la vraie page et on gonfle total_count, sans nouveau fichier.
     payload = load_json_fixture("openagenda/page_1.json")
     payload["total_count"] = 10_001
     register_page(mocked_api, payload, offset=0)
 
-    # ``match=`` vérifie aussi le message de l'exception (regex)
     with pytest.raises(OpenAgendaError, match="10001"):
         list(client.fetch_events())

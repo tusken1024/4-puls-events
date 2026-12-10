@@ -48,7 +48,7 @@ def test_answer_converts_to_json():
     source = AnswerSource.from_search_result(make_result({"title": "Concert de jazz"}))
     chatbot_answer = ChatbotAnswer(answer="Allez au concert !", sources=[source])
 
-    # asdict convertit aussi les dataclasses imbriquées (la liste de sources).
+    # asdict convertit aussi les sources imbriquées.
     text = json.dumps(dataclasses.asdict(chatbot_answer), ensure_ascii=False)
 
     assert json.loads(text) == {

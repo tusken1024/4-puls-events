@@ -35,8 +35,6 @@ def cosine(a: list[float], b: list[float]) -> float:
     dot_product = 0.0
     for i in range(len(a)):
         dot_product += a[i] * b[i]
-    # math.hypot(*a) = longueur du vecteur a (racine de la somme des carrés).
-    # L'étoile « * » passe chaque élément de la liste comme un argument séparé.
     return dot_product / (math.hypot(*a) * math.hypot(*b))
 
 

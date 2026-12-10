@@ -1,5 +1,4 @@
-"""Tests de ``FileAgendaEventSource`` (implémentation fichier de la source).
-"""
+"""Tests de ``FileAgendaEventSource`` (implémentation fichier de la source)."""
 
 import json
 
@@ -52,10 +51,9 @@ def test_accepts_path_as_string(tmp_path):
 def test_missing_file_raises_when_first_event_is_requested(tmp_path):
     source = FileAgendaEventSource(tmp_path / "absent.json")
 
-    # fetch_events est un générateur : l'appel seul ne lit pas le fichier,
-    # donc aucune erreur ici.
+    # Streaming : l'appel seul ne lit pas le fichier, aucune erreur ici.
     events = source.fetch_events()
 
-    # Le fichier n'est ouvert qu'au premier élément demandé : l'erreur arrive là.
+    # Le fichier n'est ouvert qu'au premier élément demandé.
     with pytest.raises(FileNotFoundError):
         next(events)
