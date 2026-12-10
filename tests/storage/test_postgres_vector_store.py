@@ -26,7 +26,6 @@ class FakeCursor:
         self._rows = rows
 
     # __enter__ / __exit__ : rendent l'objet utilisable avec ``with``.
-    # __enter__ est appelé à l'entrée du bloc, __exit__ à la sortie.
     def __enter__(self):
         return self
 
@@ -68,15 +67,13 @@ class FakeConnection:
 
 
 def make_store(connection, dimension=3):
-    # ``lambda: connection`` : petite fonction sans argument qui renvoie
-    # toujours la même fausse connexion.
     return PostgresVectorStore(lambda: connection, dimension)
 
 
 def executed_sql(connection):
     """Liste des requêtes SQL reçues par la fausse connexion (sans paramètres)."""
     sql_list = []
-    for sql, _params in connection.statements:  # _params : valeur ignorée
+    for sql, _params in connection.statements:
         sql_list.append(sql)
     return sql_list
 

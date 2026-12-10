@@ -46,7 +46,6 @@ def test_in_memory_mode_writes_nothing(tmp_path):
     store = FaissVectorStore(3)  # pas de dossier
     store.add([Chunk("x-0", "x", "t")], [X])
     assert store.count() == 1
-    # iterdir() parcourt le contenu du dossier : il doit être vide
     assert list(tmp_path.iterdir()) == []
 
 

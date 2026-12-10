@@ -1,9 +1,8 @@
 """Tests de CONTRAT de ``VectorStore`` : les mêmes tests pour FAISS et PostgreSQL.
 
-On PARAMÈTRE la fixture ``store`` : pytest exécute chaque test une fois par
-implémentation (``[faiss]`` et ``[postgres]`` dans le rapport). Si les deux
-passent, elles sont réellement interchangeables (principe de substitution de
-Liskov).
+La fixture ``store`` est paramétrée : chaque test tourne une fois par
+implémentation (``[faiss]`` et ``[postgres]``). Si les deux passent, elles sont
+interchangeables.
 
 La variante PostgreSQL est marquée ``integration`` (base réelle requise) :
     docker compose up -d
@@ -37,9 +36,7 @@ def create_test_database() -> str:
     return make_conninfo(dsn, dbname=TEST_DATABASE)
 
 
-# ``params`` : la fixture est instanciée une fois par valeur. ``pytest.param``
-# permet d'attacher un mark à une seule valeur (ici : integration pour postgres).
-# ``request.param`` contient la valeur courante.
+# ``pytest.param`` attache le mark integration à la seule valeur postgres.
 @pytest.fixture(params=["faiss", pytest.param("postgres", marks=pytest.mark.integration)])
 def store(request, tmp_path):
     if request.param == "faiss":
@@ -49,15 +46,14 @@ def store(request, tmp_path):
         postgres = PostgresVectorStore(lambda: psycopg.connect(test_dsn), DIMENSION)
         postgres.create_schema()
         postgres.clear()
-        # ``yield`` dans une fixture : le test s'exécute à ce moment-là, puis
-        # le code après le yield sert de nettoyage.
+        # Le test s'exécute au yield ; la suite sert de nettoyage.
         yield postgres
         postgres.clear()
 
 
 def chunk(chunk_id: str) -> Chunk:
     """Chunk de test : "a-0" → Chunk(id="a-0", event_uid="a", text="texte")."""
-    event_uid = chunk_id.split("-")[0]  # "a-0".split("-") → ["a", "0"]
+    event_uid = chunk_id.split("-")[0]
     return Chunk(id=chunk_id, event_uid=event_uid, text="texte")
 
 
@@ -91,7 +87,6 @@ def test_search_returns_closest_first_with_cosine_score(store):
     assert results[0].chunk.id == "x-0"
     assert results[1].chunk.id == "y-0"
     assert results[2].chunk.id == "z-0"
-    # pytest.approx : égalité de nombres à virgule, avec une tolérance (abs)
     assert results[0].score == pytest.approx(0.9939, abs=1e-3)
     assert results[2].score == pytest.approx(0.0, abs=1e-6)
 
@@ -110,7 +105,7 @@ def test_text_and_metadata_round_trip(store):
     original = Chunk(id="42-0", event_uid="42", text="Concert à Évry", metadata={"city": "Évry", "chunk_index": 0})
     store.add([original], [X])
 
-    assert store.search(X, k=1)[0].chunk == original  # égalité champ par champ
+    assert store.search(X, k=1)[0].chunk == original
 
 
 def test_clear(store):
