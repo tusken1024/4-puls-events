@@ -140,5 +140,5 @@ class FaissVectorStore(VectorStore):
 def _to_normalized_matrix(vectors: list[list[float]]) -> np.ndarray:
     """Liste de vecteurs → matrice numpy float32 dont chaque ligne a une longueur 1."""
     matrix = np.array(vectors, dtype="float32")  # FAISS exige des float32
-    faiss.normalize_L2(matrix)  # sur place
+    faiss.normalize_L2(matrix)
     return matrix

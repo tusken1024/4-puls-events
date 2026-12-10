@@ -225,12 +225,12 @@ curl -X POST http://127.0.0.1:8000/ask \
 ## 7. Tests
 
 ```bash
-uv run pytest            # 183 tests unitaires, en 2 secondes, sans réseau
+uv run pytest            # 178 tests unitaires, en 2 secondes, sans réseau
 ```
 
 | Type | Nombre | Ce qui est vérifié |
 |---|---|---|
-| **Unitaires** | 183 | Chaque couche isolée, avec des Fake (LLM, embedder, connexion, endpoint HTTP) |
+| **Unitaires** | 178 | Chaque couche isolée, avec des Fake (LLM, embedder, connexion, endpoint HTTP) |
 | **Intégration** (`-m integration`) | 17 | Vraie API Open Agenda, Vrai Ollama, Vraie base PostgreSQL, Vrais LLM |
 | **Contrat** | 12 × 2 | les mêmes tests sur FAISS et sur PostgreSQL : les 2 bases sont réellement interchangeables |
 | **Évaluation** (`-m evaluation`) | 1 | mesure de la qualité des réponses avec Ragas (§8) |

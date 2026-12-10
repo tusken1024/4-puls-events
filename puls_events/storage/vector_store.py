@@ -7,8 +7,7 @@ Deux implémentations interchangeables :
   - ``FaissVectorStore``    : index FAISS en mémoire, sauvegardé dans des fichiers ;
   - ``PostgresVectorStore`` : table PostgreSQL avec l'extension pgvector.
 
-Le CONTRAT (identique pour les deux, vérifié par
-``tests/storage/test_vector_store_contract.py``) :
+Le CONTRAT d'interface:
   - ``score`` = similarité cosinus (1 = identique) ; résultats du plus proche
     au plus lointain ;
   - ``add`` lève ``ValueError`` si les listes n'ont pas la même taille, si un

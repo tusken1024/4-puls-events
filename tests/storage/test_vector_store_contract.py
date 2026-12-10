@@ -14,13 +14,27 @@ import os
 
 import psycopg
 import pytest
+from psycopg.conninfo import make_conninfo
 
 from puls_events.config import DEFAULT_POSTGRES_DSN
 from puls_events.model import Chunk
 from puls_events.storage import FaissVectorStore, PostgresVectorStore, VectorStore
 
 DIMENSION = 3
-TEST_TABLE = "test_event_chunks"  # table dédiée : ne touche pas aux vraies données
+# Base dédiée : la table event_chunks de la vraie base n'est jamais touchée.
+TEST_DATABASE = "puls_events_test"
+
+
+def create_test_database() -> str:
+    """Crée la base de test si besoin et renvoie son DSN."""
+    dsn = os.getenv("POSTGRES_DSN", DEFAULT_POSTGRES_DSN)
+    # CREATE DATABASE refuse de s'exécuter dans une transaction : autocommit.
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        exists = conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", (TEST_DATABASE,)).fetchone()
+        if not exists:
+            conn.execute(f"CREATE DATABASE {TEST_DATABASE}")
+    # Même serveur et mêmes identifiants, seul le nom de la base change.
+    return make_conninfo(dsn, dbname=TEST_DATABASE)
 
 
 # ``params`` : la fixture est instanciée une fois par valeur. ``pytest.param``
@@ -31,8 +45,8 @@ def store(request, tmp_path):
     if request.param == "faiss":
         yield FaissVectorStore(DIMENSION, tmp_path / "faiss")
     else:
-        dsn = os.getenv("POSTGRES_DSN", DEFAULT_POSTGRES_DSN)
-        postgres = PostgresVectorStore(lambda: psycopg.connect(dsn), DIMENSION, table=TEST_TABLE)
+        test_dsn = create_test_database()
+        postgres = PostgresVectorStore(lambda: psycopg.connect(test_dsn), DIMENSION)
         postgres.create_schema()
         postgres.clear()
         # ``yield`` dans une fixture : le test s'exécute à ce moment-là, puis

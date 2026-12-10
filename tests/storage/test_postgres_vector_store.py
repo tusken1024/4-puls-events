@@ -160,16 +160,3 @@ def test_count_and_clear():
     store.clear()
 
     assert executed_sql(connection) == ["SELECT count(*) FROM event_chunks", "TRUNCATE event_chunks"]
-
-
-def test_custom_table_name():
-    connection = FakeConnection(rows=[(0,)])
-    PostgresVectorStore(lambda: connection, 3, table="test_chunks").count()
-    assert executed_sql(connection) == ["SELECT count(*) FROM test_chunks"]
-
-
-@pytest.mark.parametrize("bad_name", ["chunks; DROP TABLE x", "Chunks", "1chunks", ""])
-def test_rejects_unsafe_table_name(bad_name):
-    # Protection contre l'injection SQL : le nom de table est inséré dans le SQL
-    with pytest.raises(ValueError, match="nom de table invalide"):
-        PostgresVectorStore(lambda: FakeConnection(), 3, table=bad_name)
