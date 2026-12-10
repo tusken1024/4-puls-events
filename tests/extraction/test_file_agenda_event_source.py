@@ -31,7 +31,8 @@ def test_reads_plain_list_format(tmp_path):
     json_content = json.dumps([{"uid": "1", "title_fr": "Concert"}, {"uid": "2"}])
     file.write_text(json_content, encoding="utf-8")
 
-    events = list(FileAgendaEventSource(file).fetch_events())
+    source = FileAgendaEventSource(file)
+    events = list(source.fetch_events())
 
     assert len(events) == 2
     assert events[0].uid == "1"
@@ -44,8 +45,8 @@ def test_accepts_path_as_string(tmp_path):
     file = tmp_path / "events.json"
     file.write_text("[]", encoding="utf-8")
 
-    # str(path) : on passe une simple chaîne au lieu d'un Path
-    assert list(FileAgendaEventSource(str(file)).fetch_events()) == []
+    source = FileAgendaEventSource(str(file))
+    assert list(source.fetch_events()) == []
 
 
 def test_missing_file_raises_when_first_event_is_requested(tmp_path):

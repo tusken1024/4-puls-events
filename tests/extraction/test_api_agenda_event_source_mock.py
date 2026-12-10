@@ -12,9 +12,6 @@ Deux sortes de réponses :
     simulent 3 événements répartis sur 2 pages de 2 ;
   - des pages fabriquées par ``make_page`` pour les cas limites de la
     pagination (page vide, total incohérent, total à la limite…).
-
-Ces tests tournent avec ``uv run pytest``. Le test sur la vraie API est dans
-``test_api_agenda_event_source_integration.py``.
 """
 
 from collections.abc import Iterator
