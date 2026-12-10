@@ -11,6 +11,9 @@ LLM rédige la réponse **uniquement** à partir de ces événements.
 > (`serve`) et évaluation avec Ragas sont en place. Le chatbot ne gère pas
 > encore la date du jour (voir §9).
 
+Rapport technique détaillé (schémas UML, choix, résultats) :
+[rapport_technique.md](rapport_technique.md).
+
 ---
 
 ## 1. Démarrage rapide
@@ -85,31 +88,32 @@ couches du dessus ne connaissent que ces interfaces.
 
 ```
                       main.py   (ligne de commande)
-                         │   └─ serve ─► api.py ─► web/ChatbotRoute        ← WEB
+                         │   └─ serve ─► api.py ─► web/ChatbotRoute, IndexRoute, MetadataRoute   ← WEB
                          │
                       config.py (lit le .env et fabrique les objets)
                          │
         ┌────────────────┴────────────────┬──────────────────────┐
         │                                 │                      │
    IndexingService                   SearchService ◄────── ChatbotService   ← SERVICE
+   (MetadataService : configuration + nombre de chunks)
         │                                 │                      └─► LLM (Ollama, Mistral, Thaura)
         ├─► AgendaEventSource             │                   ← EXTRACTION
         ├─► Chunker                       │                   ← DÉCOUPAGE
         ├─► Embedder ◄────────────────────┤                   ← VECTORISATION
         └─► VectorStore ◄─────────────────┘                   ← STOCKAGE
 
-   model/ : AgendaEvent, Chunk, SearchResult, ChatbotAnswer — couche transverse
+   model/ : AgendaEvent, Chunk, SearchResult, ChatbotAnswer, SystemMetadata — couche transverse
 ```
 
 | Couche | Dossier | Rôle | Implémentations |
 |---|---|---|---|
-| Modèle | `model/` | objets de données immuables | `AgendaEvent` (les champs de l'API), `Chunk`, `SearchResult`, `ChatbotAnswer` |
+| Modèle | `model/` | objets de données immuables | `AgendaEvent` (les champs de l'API), `Chunk`, `SearchResult`, `ChatbotAnswer`, `SystemMetadata` |
 | Extraction | `extraction/` | lire les événements | API Open Agenda, ou fichier JSON local |
 | Découpage | `chunking/` | transformer un événement en chunks | découpeur récursif LangChain + nettoyage HTML |
 | Vectorisation | `embedding/` | transformer un texte en vecteur | Ollama `bge-m3` (local), Mistral `mistral-embed` (API) |
 | Stockage | `storage/` | stocker et rechercher les vecteurs | FAISS (fichiers locaux), PostgreSQL + pgvector |
-| Service | `service/` | orchestrer les couches basses | indexation, recherche, chatbot |
-| Web | `web/`, `api.py` | exposer le chatbot en HTTP | FastAPI |
+| Service | `service/` | orchestrer les couches basses | indexation, recherche, chatbot, métadonnées |
+| Web | `web/`, `api.py` | exposer les services en HTTP | FastAPI |
 | Configuration | `config.py` | choisir et assembler les implémentations | — |
 
 **Principes :**
@@ -188,8 +192,13 @@ uv run puls serve
 | Méthode | Chemin | Rôle |
 |---|---|---|
 | `POST` | `/ask` | pose une question, renvoie la réponse et ses sources en JSON |
+| `POST` | `/rebuild` | vide la base et réindexe tous les événements de la source (environ 1 minute) |
+| `GET` | `/metadata` | configuration du RAG (période, modèles, base) et nombre de chunks indexés |
 | `GET` | `/health` | vérifie que le serveur répond |
 | `GET` | `/docs` | documentation swagger |
+
+L'API partage une seule base vectorielle entre ses services : après un
+`/rebuild`, `/ask` interroge directement les nouveaux chunks.
 
 ```bash
 curl -X POST http://127.0.0.1:8000/ask \
@@ -207,23 +216,44 @@ curl -X POST http://127.0.0.1:8000/ask \
 }
 ```
 
+```bash
+curl -X POST http://127.0.0.1:8000/rebuild
+# {"events": 2006, "chunks": 2857}
+
+curl http://127.0.0.1:8000/metadata
+# {"department": "Essonne", "period_start": "2026-06-01", "period_end": "2027-06-30",
+#  "events_source": "file", "vector_store": "faiss", "embedder": "ollama/bge-m3",
+#  "llm": "ollama/qwen2.5:7b", "top_k": 5, "chunks": 2857}
+```
+
+En Python :
+
+```python
+import requests
+
+response = requests.post("http://127.0.0.1:8000/ask", json={"question": "Un concert de jazz ?"}, timeout=120)
+for source in response.json()["sources"]:
+    print(source["title"], source["daterange"], source["url"])
+```
+
 | Cas | Code HTTP |
 |---|---|
-| question valide | `200` |
+| requête valide | `200` |
 | corps invalide (champ manquant, mauvais type, question vide) | `422`, sans appeler le chatbot |
-| problème interne | `500` |
+| `/rebuild` alors qu'une indexation est déjà en cours | `409` |
+| problème interne (LLM ou source indisponible…) | `500` |
 
 ---
 
 ## 7. Tests
 
 ```bash
-uv run pytest            # 178 tests unitaires, en 2 secondes, sans réseau
+uv run pytest            # 193 tests unitaires, en 2 secondes, sans réseau
 ```
 
 | Type | Nombre | Ce qui est vérifié |
 |---|---|---|
-| **Unitaires** | 178 | Chaque couche isolée, avec des Fake (LLM, embedder, connexion, endpoint HTTP) |
+| **Unitaires** | 193 | Chaque couche isolée, avec des Fake (LLM, embedder, connexion, endpoint HTTP) |
 | **Intégration** (`-m integration`) | 17 | Vraie API Open Agenda, Vrai Ollama, Vraie base PostgreSQL, Vrais LLM |
 | **Contrat** | 12 × 2 | les mêmes tests sur FAISS et sur PostgreSQL : les 2 bases sont réellement interchangeables |
 | **Évaluation** (`-m evaluation`) | 1 | mesure de la qualité des réponses avec Ragas (§8) |
@@ -307,5 +337,6 @@ juge Thaura :
 | critères (ville, dates, âge) traités uniquement par la recherche sémantique | extraire ces filtres de la question avant la recherche |
 | le chatbot ne connaît pas la date du jour | ajouter la date dans le prompt et écarter les événements passés |
 | lancement manuel de l'API | image Docker « clé en main » |
+| `/rebuild` accessible sans authentification | protéger les routes d'administration (clé d'API) |
 | 12 questions d'évaluation | enrichir le jeu de test et le relancer après chaque changement |
 | `faithfulness` moyen (0,68) | ajuster le prompt et comparer les essais dans `ragas_history.csv` |

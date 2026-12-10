@@ -4,9 +4,12 @@ Dépendances externes remplacées par des faux (``tests/fakes.py``) ; seul le
 découpeur est le vrai.
 """
 
+import pytest
+
 from puls_events.chunking import RecursiveTextChunker
+from puls_events.extraction import AgendaEventSource
 from puls_events.model import AgendaEvent
-from puls_events.service import IndexingReport, IndexingService
+from puls_events.service import IndexingInProgressError, IndexingReport, IndexingService
 from tests.fakes import FakeAgendaEventSource, FakeEmbedder, FakeVectorStore
 
 
@@ -85,3 +88,40 @@ def test_empty_source():
     assert report == IndexingReport(events=0, chunks=0)
     assert embedder.document_calls == []  # aucun appel inutile à l'API
     assert store.add_calls == 0
+
+
+def test_index_all_refuses_a_second_run_in_parallel():
+    service, _, store = make_service(events(2))
+    service._lock.acquire()  # simule une indexation en cours dans un autre thread
+
+    with pytest.raises(IndexingInProgressError):
+        service.index_all()
+
+    service._lock.release()
+    assert store.clear_calls == 0  # la base n'a pas été vidée
+
+
+def test_index_all_can_run_again_after_a_run():
+    service, _, _ = make_service(events(2))
+
+    service.index_all()
+    report = service.index_all()
+
+    assert report == IndexingReport(events=2, chunks=2)
+
+
+class FailingSource(AgendaEventSource):
+    """Source indisponible (API en panne, fichier absent…)."""
+
+    def fetch_events(self):
+        raise OSError("source indisponible")
+
+
+def test_index_all_releases_the_lock_after_a_failure():
+    service = IndexingService(FailingSource(), RecursiveTextChunker(), FakeEmbedder(), FakeVectorStore())
+
+    with pytest.raises(OSError, match="source indisponible"):
+        service.index_all()
+    # Deuxième essai : la même erreur, et non « indexation déjà en cours ».
+    with pytest.raises(OSError, match="source indisponible"):
+        service.index_all()

@@ -28,29 +28,12 @@ def run_id(now: datetime) -> str:
     return now.strftime("%Y-%m-%d_%Hh%M")
 
 
-def chat_model_name(settings: config.Settings, llm: str) -> str:
-    """Nom du modèle de chat utilisé pour ``llm`` (ex. ``ollama/qwen2.5:7b``)."""
-    models = {
-        "ollama": settings.ollama_chat_model,
-        "mistral": settings.mistral_chat_model,
-        "thaura": settings.thaura_chat_model,
-    }
-    return f"{llm}/{models.get(llm, '?')}"
-
-
-def embedder_name(settings: config.Settings) -> str:
-    """Nom du modèle d'embedding (ex. ``ollama/bge-m3``)."""
-    if settings.embedder == "ollama":
-        return f"ollama/{settings.ollama_model}"
-    return f"{settings.embedder}/mistral-embed"
-
-
 def run_parameters(settings: config.Settings, judge_name: str, question_count: int) -> dict[str, str | int]:
     """Paramètres qui influencent les résultats d'un essai."""
     return {
-        "chatbot": chat_model_name(settings, settings.llm),
-        "juge": chat_model_name(settings, judge_name),
-        "embedder": embedder_name(settings),
+        "chatbot": config.chat_model_name(settings, settings.llm),
+        "juge": config.chat_model_name(settings, judge_name),
+        "embedder": config.embedder_name(settings),
         "base": settings.vector_store,
         "top_k": DEFAULT_TOP_K,
         "chunk_size": DEFAULT_CHUNK_SIZE,

@@ -9,6 +9,7 @@ choisit les implémentations.
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from dataclasses import dataclass
 
@@ -21,6 +22,10 @@ from puls_events.storage import VectorStore
 DEFAULT_BATCH_SIZE = 64  # nombre de chunks vectorisés par appel à l'API d'embedding
 
 logger = logging.getLogger(__name__)
+
+
+class IndexingInProgressError(RuntimeError):
+    """Une indexation est déjà en cours : on n'en lance pas une deuxième."""
 
 
 @dataclass(frozen=True)
@@ -47,6 +52,9 @@ class IndexingService:
         self._embedder = embedder
         self._store = store
         self._batch_size = batch_size
+        # Une seule indexation à la fois : l'API peut recevoir deux ``/rebuild``
+        # en même temps, traités dans deux threads différents.
+        self._lock = threading.Lock()
 
     def index_all(self) -> IndexingReport:
         """Vide la base, puis lit, découpe, vectorise et stocke tous les événements.
@@ -54,7 +62,18 @@ class IndexingService:
         Les chunks sont traités par LOTS (``batch_size``) :
           - un seul appel à l'API d'embedding par lot, au lieu d'un par chunk
           - l'utilisation mémoire reste limitée : grâce au streaming de la source
+
+        Lève ``IndexingInProgressError`` si une indexation est déjà en cours.
         """
+        # blocking=False : prend le verrou s'il est libre, sinon renvoie False sans attendre.
+        if not self._lock.acquire(blocking=False):
+            raise IndexingInProgressError("une indexation est déjà en cours")
+        try:
+            return self._index_all()
+        finally:
+            self._lock.release()  # libéré même si l'indexation échoue
+
+    def _index_all(self) -> IndexingReport:
         logger.info("Début de l'indexation complète : la base est vidée")
         start = time.perf_counter()
         self._store.clear()  # réindexation complète : on repart de zéro

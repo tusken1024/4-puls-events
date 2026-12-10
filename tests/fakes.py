@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 import zlib
 from collections.abc import Iterator
+from datetime import date
 
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
@@ -17,6 +18,7 @@ from pydantic import Field
 from puls_events.embedding import Embedder
 from puls_events.extraction import AgendaEventSource
 from puls_events.model import AgendaEvent, Chunk, SearchResult
+from puls_events.service import MetadataService
 from puls_events.storage import VectorStore
 
 
@@ -141,3 +143,17 @@ class FakeRecordingChatModel(FakeListChatModel):
             texts.append(message.content)
         self.prompts.append("\n".join(texts))
         return super()._call(messages, *args, **kwargs)
+
+
+def make_metadata_service(store: VectorStore) -> MetadataService:
+    """Service de métadonnées avec une configuration de test fixe."""
+    return MetadataService(
+        store,
+        department="Essonne",
+        period_start=date(2026, 6, 1),
+        period_end=date(2027, 6, 30),
+        events_source="file",
+        vector_store="faiss",
+        embedder="ollama/bge-m3",
+        llm="ollama/qwen2.5:7b",
+    )

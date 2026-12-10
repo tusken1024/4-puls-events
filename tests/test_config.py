@@ -10,6 +10,7 @@ from langchain_openai import ChatOpenAI
 from puls_events import config
 from puls_events.config import Settings
 from puls_events.embedding import MistralEmbedder, OllamaEmbedder
+from puls_events.extraction.api_agenda_event_source import PERIOD_END, PERIOD_START
 from puls_events.extraction import ApiAgendaEventSource, FileAgendaEventSource
 from puls_events.service import ChatbotService, IndexingService, SearchService
 from puls_events.storage import FaissVectorStore, PostgresVectorStore
@@ -201,3 +202,40 @@ def test_llm_settings_from_env(monkeypatch):
     assert settings.thaura_api_key == "cle-thaura"
     assert settings.thaura_base_url == "https://exemple.test/v1"
     assert settings.thaura_chat_model == "thaura-2"
+
+
+def test_api_services_share_the_same_embedder_and_store(tmp_path):
+    # Sinon, avec FAISS en mémoire, /ask ne verrait pas les chunks d'un /rebuild.
+    services = config.create_api_services(Settings(llm="ollama", faiss_directory=tmp_path))
+
+    search_service = services.chatbot._search_service
+    assert services.indexing._store is search_service._store
+    assert services.indexing._embedder is search_service._embedder
+    assert services.metadata._store is search_service._store
+
+
+def test_metadata_service_describes_the_settings(tmp_path):
+    settings = Settings(
+        llm="ollama",
+        ollama_chat_model="qwen2.5:7b",
+        embedder="ollama",
+        ollama_model="bge-m3",
+        vector_store="faiss",
+        faiss_directory=tmp_path,
+    )
+
+    metadata = config.create_api_services(settings).metadata.get_metadata()
+
+    assert metadata.department == "Essonne"
+    assert metadata.period_start == PERIOD_START
+    assert metadata.period_end == PERIOD_END
+    assert metadata.vector_store == "faiss"
+    assert metadata.embedder == "ollama/bge-m3"
+    assert metadata.llm == "ollama/qwen2.5:7b"
+    assert metadata.chunks == 0
+
+
+def test_model_names():
+    assert config.chat_model_name(Settings(), "thaura") == "thaura/thaura"
+    assert config.chat_model_name(Settings(), "gpt") == "gpt/?"
+    assert config.embedder_name(Settings(embedder="mistral")) == "mistral/mistral-embed"

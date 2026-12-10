@@ -10,10 +10,17 @@ import pytest
 from fastapi.testclient import TestClient
 
 from puls_events.api import create_app
+from puls_events.chunking import RecursiveTextChunker
 from puls_events.model import Chunk, SearchResult
-from puls_events.service import ChatbotService, SearchService
+from puls_events.service import ChatbotService, IndexingService, SearchService
 from puls_events.service.chatbot_service import NO_EVENT_ANSWER
-from tests.fakes import FakeEmbedder, FakeRecordingChatModel, FakeVectorStore
+from tests.fakes import (
+    FakeAgendaEventSource,
+    FakeEmbedder,
+    FakeRecordingChatModel,
+    FakeVectorStore,
+    make_metadata_service,
+)
 
 JAZZ = SearchResult(
     Chunk(
@@ -36,8 +43,11 @@ def create_client(
 ) -> tuple[TestClient, FakeRecordingChatModel]:
     """Application complète, mais avec un chatbot assemblé avec des faux."""
     chat_model = FakeRecordingChatModel(responses=responses)
-    search_service = SearchService(FakeEmbedder(), FakeVectorStore(search_results=search_results))
-    app = create_app(ChatbotService(search_service, chat_model))
+    embedder = FakeEmbedder()
+    store = FakeVectorStore(search_results=search_results)
+    search_service = SearchService(embedder, store)
+    indexing_service = IndexingService(FakeAgendaEventSource([]), RecursiveTextChunker(), embedder, store)
+    app = create_app(ChatbotService(search_service, chat_model), indexing_service, make_metadata_service(store))
     return TestClient(app), chat_model
 
 

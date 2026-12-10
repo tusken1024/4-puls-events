@@ -71,7 +71,8 @@ def main(argv: list[str] | None = None) -> None:
                 for source in chatbot_answer.sources:
                     print(f"  - {source.title} — {source.daterange} — {source.url}")
         case "serve":
-            app = api.create_app(config.create_chatbot_service(settings))
+            services = config.create_api_services(settings)
+            app = api.create_app(services.chatbot, services.indexing, services.metadata)
             # log_config=None : uvicorn garde notre configuration de logs
             # (même format pour ses lignes et les nôtres) au lieu d'imposer la sienne.
             uvicorn.run(app, host=args.host, port=args.port, log_config=None)

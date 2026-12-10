@@ -114,8 +114,9 @@ def test_ask_command(monkeypatch, capsys):
 
 
 def test_serve_command_starts_uvicorn_with_the_app(monkeypatch):
-    def fake_create_chatbot_service(settings):
-        return FakeChatbotService()
+    def fake_create_api_services(settings):
+        # Le test vérifie seulement le démarrage : aucun service n'est appelé.
+        return config.ApiServices(chatbot=FakeChatbotService(), indexing=None, metadata=None)
 
     # Faux uvicorn.run : note ses arguments au lieu de démarrer un serveur.
     calls = []
@@ -123,7 +124,7 @@ def test_serve_command_starts_uvicorn_with_the_app(monkeypatch):
     def fake_run(app, host, port, log_config):
         calls.append((app, host, port))
 
-    monkeypatch.setattr(config, "create_chatbot_service", fake_create_chatbot_service)
+    monkeypatch.setattr(config, "create_api_services", fake_create_api_services)
     monkeypatch.setattr(uvicorn, "run", fake_run)
 
     main.main(["serve", "--port", "9000"])

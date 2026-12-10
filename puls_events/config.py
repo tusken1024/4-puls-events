@@ -30,7 +30,8 @@ from langchain_openai import ChatOpenAI
 from puls_events.chunking import Chunker, RecursiveTextChunker
 from puls_events.embedding import Embedder, MistralEmbedder, OllamaEmbedder
 from puls_events.extraction import AgendaEventSource, ApiAgendaEventSource, FileAgendaEventSource
-from puls_events.service import ChatbotService, IndexingService, SearchService
+from puls_events.extraction.api_agenda_event_source import PERIOD_END, PERIOD_START
+from puls_events.service import ChatbotService, IndexingService, MetadataService, SearchService
 from puls_events.storage import FaissVectorStore, PostgresVectorStore, VectorStore
 
 DEFAULT_POSTGRES_DSN = "postgresql://puls:puls@localhost:5432/puls_events"  # voir docker-compose.yml
@@ -219,4 +220,69 @@ def create_chatbot_service(settings: Settings) -> ChatbotService:
     return ChatbotService(
         search_service=search_service,
         chat_model=chat_model,
+    )
+
+
+def chat_model_name(settings: Settings, llm: str) -> str:
+    """Nom du modèle de chat utilisé pour ``llm`` (ex. ``ollama/qwen2.5:7b``)."""
+    models = {
+        "ollama": settings.ollama_chat_model,
+        "mistral": settings.mistral_chat_model,
+        "thaura": settings.thaura_chat_model,
+    }
+    return f"{llm}/{models.get(llm, '?')}"
+
+
+def embedder_name(settings: Settings) -> str:
+    """Nom du modèle d'embedding (ex. ``ollama/bge-m3``)."""
+    if settings.embedder == "ollama":
+        return f"ollama/{settings.ollama_model}"
+    return f"{settings.embedder}/mistral-embed"
+
+
+def create_metadata_service(settings: Settings, store: VectorStore) -> MetadataService:
+    return MetadataService(
+        store,
+        department=settings.department,
+        period_start=PERIOD_START,
+        period_end=PERIOD_END,
+        events_source=settings.events_source,
+        vector_store=settings.vector_store,
+        embedder=embedder_name(settings),
+        llm=chat_model_name(settings, settings.llm),
+    )
+
+
+@dataclass(frozen=True)
+class ApiServices:
+    """Les services exposés par l'API REST."""
+
+    chatbot: ChatbotService
+    indexing: IndexingService
+    metadata: MetadataService
+
+
+def create_api_services(settings: Settings) -> ApiServices:
+    """Services de l'API, qui partagent le MÊME embedder et la MÊME base.
+
+    Avec FAISS, la base vit en mémoire : si ``/rebuild`` remplissait une autre
+    instance que celle interrogée par ``/ask``, le chatbot ne verrait pas les
+    nouveaux chunks avant un redémarrage.
+    """
+    event_source = create_event_source(settings)
+    chunker = create_chunker(settings)
+    embedder = create_embedder(settings)
+    store = create_vector_store(settings, embedder.dimension())
+    chat_model = create_chat_model(settings)
+    search_service = SearchService(embedder=embedder, store=store)
+    metadata_service = create_metadata_service(settings, store)
+    return ApiServices(
+        chatbot=ChatbotService(search_service=search_service, chat_model=chat_model),
+        indexing=IndexingService(
+            source=event_source,
+            chunker=chunker,
+            embedder=embedder,
+            store=store,
+        ),
+        metadata=metadata_service,
     )
