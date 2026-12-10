@@ -5,9 +5,6 @@
     uv run puls search "question"  recherche dans la base (chunks bruts)
     uv run puls ask "question"     réponse du chatbot à une question
     uv run puls serve              démarre l'API REST (http://127.0.0.1:8000/docs)
-
-``argparse`` (bibliothèque standard) analyse les arguments de la ligne de
-commande et génère l'aide (``--help``) automatiquement.
 """
 
 from __future__ import annotations
@@ -75,8 +72,6 @@ def main(argv: list[str] | None = None) -> None:
                     print(f"  - {source.title} — {source.daterange} — {source.url}")
         case "serve":
             app = api.create_app(config.create_chatbot_service(settings))
-            # uvicorn = le serveur HTTP qui exécute l'application FastAPI.
-            # Bloque jusqu'à l'arrêt (Ctrl+C).
             # log_config=None : uvicorn garde notre configuration de logs
             # (même format pour ses lignes et les nôtres) au lieu d'imposer la sienne.
             uvicorn.run(app, host=args.host, port=args.port, log_config=None)
@@ -86,8 +81,6 @@ def _export(settings: config.Settings, path: Path) -> None:
     # Les enregistrements BRUTS de l'API sont sauvegardés, pour être relus
     # tels quels par FileAgendaEventSource.
     source = config.create_api_agenda_event_source(settings)
-    # fetch_records() renvoie un générateur (lecture page par page) ; list(...)
-    # lit toutes les pages pour avoir tous les enregistrements en mémoire.
     records = list(source.fetch_records())
 
     path.parent.mkdir(parents=True, exist_ok=True)

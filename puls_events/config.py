@@ -82,7 +82,7 @@ class Settings:
           3. valeur par défaut, si la variable est absente (une valeur vide n'est pas absente).
         """
         load_dotenv()
-        default = cls()  # instance avec toutes les valeurs par défaut
+        default = cls()
         return cls(
             events_source=os.getenv("EVENTS_SOURCE", default.events_source),
             events_file_path=Path(os.getenv("EVENTS_FILE_PATH", str(default.events_file_path))),
@@ -110,8 +110,7 @@ class Settings:
 
 
 def configure_logging(level: str) -> None:
-    """Configure les logs de toute l'application, une fois au démarrage.
-    """
+    """Configure les logs de toute l'application, une fois au démarrage."""
     logging.basicConfig(level=level.upper(), format=LOG_FORMAT, datefmt=LOG_DATE_FORMAT)
 
     # Bibliothèques trop bavardes en INFO (une ligne par requête HTTP…) : on ne

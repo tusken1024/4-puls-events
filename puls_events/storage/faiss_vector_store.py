@@ -25,7 +25,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 import faiss
-import numpy as np  # calcul numérique ; FAISS attend des tableaux numpy float32
+import numpy as np
 
 from puls_events.model import Chunk, SearchResult
 from puls_events.storage.vector_store import VectorStore, check_add_arguments
@@ -72,11 +72,11 @@ class FaissVectorStore(VectorStore):
             return
 
         self._index.add(_to_normalized_matrix(vectors))
-        self._chunks.extend(chunks)  # extend : ajoute tous les éléments à la fin
+        self._chunks.extend(chunks)
         self._save()
 
     def search(self, query_vector: list[float], k: int = 5) -> list[SearchResult]:
-        total = self._index.ntotal  # ntotal = nombre de vecteurs dans l'index
+        total = self._index.ntotal
         if total == 0 or k <= 0:
             return []
 
@@ -93,7 +93,7 @@ class FaissVectorStore(VectorStore):
         results = []
         for i in range(k):
             position = positions[0][i]
-            score = float(scores[0][i])  # nombre numpy → float Python
+            score = float(scores[0][i])
             results.append(SearchResult(chunk=self._chunks[position], score=score))
         return results
 
@@ -101,7 +101,7 @@ class FaissVectorStore(VectorStore):
         return self._index.ntotal
 
     def clear(self) -> None:
-        self._index.reset()  # vide l'index
+        self._index.reset()
         self._chunks.clear()
         self._save()
 
@@ -111,30 +111,26 @@ class FaissVectorStore(VectorStore):
         if self._directory is None:
             return  # mode mémoire : rien à écrire
 
-        # Crée le dossier, et ses dossiers parents, s'il n'existe pas encore.
         self._directory.mkdir(parents=True, exist_ok=True)
 
         faiss.write_index(self._index, str(self._directory / INDEX_FILE))
 
-        # asdict(chunk) transforme la dataclass en dict, que json sait écrire.
         chunk_dicts = []
         for chunk in self._chunks:
             chunk_dicts.append(asdict(chunk))
-        # ensure_ascii=False : garde les accents lisibles dans le fichier.
         chunks_json = json.dumps(chunk_dicts, ensure_ascii=False)
         (self._directory / CHUNKS_FILE).write_text(chunks_json, encoding="utf-8")
 
     def _load(self) -> None:
         index = faiss.read_index(str(self._directory / INDEX_FILE))
-        if index.d != self._dimension:  # d = dimension des vecteurs de l'index
+        if index.d != self._dimension:
             raise ValueError(f"index FAISS de dimension {index.d}, attendu {self._dimension}")
 
         chunk_dicts = json.loads((self._directory / CHUNKS_FILE).read_text(encoding="utf-8"))
 
         chunks = []
         for chunk_dict in chunk_dicts:
-            # ``Chunk(**chunk_dict)`` : les clés du dict deviennent des
-            # arguments nommés → Chunk(id=..., event_uid=..., text=..., metadata=...).
+            # ``**`` : les clés du dict deviennent des arguments nommés.
             chunks.append(Chunk(**chunk_dict))
 
         self._index = index
@@ -144,5 +140,5 @@ class FaissVectorStore(VectorStore):
 def _to_normalized_matrix(vectors: list[list[float]]) -> np.ndarray:
     """Liste de vecteurs → matrice numpy float32 dont chaque ligne a une longueur 1."""
     matrix = np.array(vectors, dtype="float32")  # FAISS exige des float32
-    faiss.normalize_L2(matrix)  # modifie la matrice sur place (ne renvoie rien)
+    faiss.normalize_L2(matrix)  # sur place
     return matrix

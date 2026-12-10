@@ -46,9 +46,7 @@ class OllamaEmbedder(Embedder):
     ) -> None:
         self._dimension = dimension
 
-        # Si aucun client n'est fourni (cas normal hors tests), on crée le vrai.
-        # Contrairement à MistralAIEmbeddings, la construction d'OllamaEmbeddings
-        # ne fait aucun appel réseau : on peut le créer tout de suite.
+        # Contrairement à Mistral, la construction ne fait aucun appel réseau.
         if client is None:
             client = OllamaEmbeddings(model=model, base_url=base_url)
         self._client = client

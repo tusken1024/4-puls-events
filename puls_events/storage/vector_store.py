@@ -43,21 +43,16 @@ class VectorStore(ABC):
         """Supprime tous les chunks (avant une réindexation complète)."""
 
 
-# Validation commune aux deux implémentations, appelée au début de chaque
-# ``add``. Une simple fonction du module suffit : pas besoin de classe.
+# Validation commune aux deux implémentations, appelée au début de chaque ``add``.
 def check_add_arguments(chunks: list[Chunk], vectors: list[list[float]], dimension: int) -> None:
     """Lève ``ValueError`` si les arguments de ``add`` sont incohérents."""
     if len(chunks) != len(vectors):
         raise ValueError(f"{len(chunks)} chunks mais {len(vectors)} vecteurs")
 
-    # zip(a, b) parcourt les deux listes en parallèle : (chunks[0], vectors[0]),
-    # (chunks[1], vectors[1]), etc.
     for chunk, vector in zip(chunks, vectors):
         if len(vector) != dimension:
             raise ValueError(f"vecteur de dimension {len(vector)} pour {chunk.id}, attendu {dimension}")
 
-    # Un set (ensemble) ne contient jamais deux fois la même valeur : on s'en
-    # sert pour repérer les ids déjà vus.
     seen_ids = set()
     for chunk in chunks:
         if chunk.id in seen_ids:

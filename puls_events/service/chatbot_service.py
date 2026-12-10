@@ -49,8 +49,6 @@ QUESTION :
 # d'appeler le LLM dans ce cas.
 NO_EVENT_ANSWER = "Je n'ai trouvé aucun événement correspondant à votre question."
 
-# Un logger par module, nommé d'après le module (``__name__``), par exemple
-# « puls_events.service.chatbot_service » : il apparaît dans chaque ligne de log.
 logger = logging.getLogger(__name__)
 
 
@@ -66,7 +64,6 @@ class ChatbotService:
         if not question.strip():
             raise ValueError("La question ne doit pas être vide")
 
-        # %r affiche la question entre guillemets, pratique pour voir les espaces.
         logger.info("Question reçue : %r", question)
 
         # 1. Retrieval : les chunks les plus proches de la question.
@@ -79,9 +76,7 @@ class ChatbotService:
         # 2. Augmented : le prompt contient les consignes, les chunks et la question.
         prompt = build_prompt(question, search_results)
 
-        # 3. Generation : ``invoke`` accepte un simple texte (LangChain le
-        # transforme en message « humain ») et renvoie un ``AIMessage``, dont
-        # ``content`` est le texte rédigé par le LLM.
+        # 3. Generation : ``invoke`` renvoie un ``AIMessage`` dont ``content`` est le texte.
         start = time.perf_counter()
         response = self._chat_model.invoke(prompt)
         logger.info("Réponse du LLM reçue en %.1f s", time.perf_counter() - start)

@@ -4,9 +4,6 @@ Un *embedding* est une liste de nombres (un vecteur) qui représente le SENS
 d'un texte. Deux textes au sens proche ont des vecteurs proches : c'est ce qui
 permet la recherche « sémantique » dans la base vectorielle.
 
-En Python, un vecteur est simplement une ``list[float]`` : les librairies
-(FAISS, numpy) la convertissent elles-mêmes au moment du calcul.
-
 Deux implémentations : ``MistralEmbedder`` (API Mistral) et ``OllamaEmbedder``
 (serveur Ollama local). Le choix se fait par ``EMBEDDER`` dans la configuration.
 """

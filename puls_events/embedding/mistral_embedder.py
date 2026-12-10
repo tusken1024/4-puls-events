@@ -8,7 +8,7 @@ cette classe : le reste de l'application ne connaît que l'interface Embedder.
 
 from __future__ import annotations
 
-from langchain_core.embeddings import Embeddings  # interface LangChain des modèles d'embedding
+from langchain_core.embeddings import Embeddings
 
 from puls_events.embedding.embedder import Embedder
 
@@ -44,20 +44,14 @@ class MistralEmbedder(Embedder):
     def _get_client(self) -> Embeddings:
         """Crée le client LangChain au premier usage seulement (lazy loading).
 
-        Au premier appel, ``self._client`` vaut None : on crée le client et on
-        le garde dans ``self._client``. Aux appels suivants, on réutilise le
-        même client.
-
-        Pourquoi ? Le constructeur de ``MistralAIEmbeddings`` télécharge un
+        Le constructeur de ``MistralAIEmbeddings`` télécharge un
         tokenizer depuis HuggingFace (accès réseau). Le créer tout de suite
         rendrait la construction de l'application lente et dépendante du
         réseau, même pour une commande qui ne vectorise rien.
         """
         if self._client is None:
-            # Import placé DANS la méthode (et non en haut du fichier) : la
-            # librairie n'est chargée que si on en a vraiment besoin.
+            # Import local : la librairie n'est chargée qu'au premier usage.
             from langchain_mistralai import MistralAIEmbeddings
 
-            # Le paramètre s'appelle ``api_key`` (alias de ``mistral_api_key``).
             self._client = MistralAIEmbeddings(model=self._model, api_key=self._api_key)
         return self._client

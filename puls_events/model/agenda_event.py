@@ -1,53 +1,28 @@
 """Modèle : un événement Open Agenda tel que fourni par OpenDataSoft.
 
-Ce module (= ce fichier .py) ne dépend d'AUCUNE librairie externe : ni requests,
-ni LangChain. Il est utilisé par toutes les couches, mais ne connaît aucune
-d'elles : il ne sait pas d'où viennent les données ni où elles iront.
-
 Les champs marqués ⭐ sont ceux utiles au RAG (texte à indexer ou métadonnées
 à exposer dans les réponses). Les autres sont conservés pour être complets.
 
 Le HTML de ``longdescription_fr`` n'est PAS nettoyé ici : c'est le rôle d'un
 composant Cleaner séparé (étape suivante).
-
-Note Python : une chaîne entre triple guillemets placée en tout début de fichier,
-de classe ou de fonction s'appelle une *docstring* : c'est la documentation de
-l'élément, lisible aussi à l'exécution (``AgendaEvent.__doc__``).
 """
 
-# Rend toutes les annotations de type « paresseuses » (évaluées seulement si on
-# les demande). Concrètement : on peut écrire ``-> AgendaEvent`` à l'intérieur de
-# la classe AgendaEvent avant qu'elle soit entièrement définie.
+# Permet d'écrire ``-> AgendaEvent`` dans la classe AgendaEvent elle-même.
 from __future__ import annotations
 
-# ``import json`` importe le module entier (on écrit ensuite json.loads(...)).
-# ``from X import Y`` importe un nom précis (on écrit ensuite Y directement).
-# Tous ces modules font partie de la bibliothèque standard de Python : rien à
-# déclarer dans pyproject.toml.
 import json
-from collections.abc import Mapping  # dictionnaire en lecture seule (type d'annotation)
-from dataclasses import dataclass  # génère constructeur, comparaison (==) et affichage
-from datetime import datetime  # date + heure, avec fuseau horaire si présent
-from typing import Any  # « n'importe quel type »
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
 
 # =============================================================================
-# Objets-valeurs (Value Objects)
+# Value Objects
 # =============================================================================
 #
-# ``@dataclass(frozen=True)`` génère automatiquement le code répétitif d'une
-# classe de données :
-#   - le constructeur ``__init__`` est généré à partir des champs déclarés ;
-#   - ``__eq__`` (opérateur ``==``) compare champ par champ ;
-#   - ``__repr__`` (affichage avec print) est généré ;
-#   - ``frozen=True`` interdit toute réaffectation après construction
-#     (``event.uid = "x"`` lève une exception) → objet immuable.
+# ``@dataclass(frozen=True)`` génère constructeur, ``==`` et affichage ;
+# ``frozen=True`` rend l'objet immuable.
 #
-# Les lignes ``lat: float`` déclarent les champs de chaque instance : avec
-# ``@dataclass``, ce ne sont PAS des variables partagées par toute la classe.
-#
-# Les types (``float``, ``str``…) sont des *type hints* : Python ne les vérifie
-# PAS à l'exécution. Ils servent à l'éditeur (PyCharm, VS Code) et aux outils
-# de vérification comme mypy.
 
 
 @dataclass(frozen=True)
@@ -80,17 +55,9 @@ class CodedLabel:
     id: int
     labels: Mapping[str, str]  # code langue → libellé, ex. {"fr": "Programmé"}
 
-    # ``@property`` transforme une méthode en « attribut calculé » : on écrit
-    # ``status.fr`` (sans parenthèses) et Python appelle la méthode.
-    #
-    # ``self`` désigne l'objet courant. Il est EXPLICITE en Python : toute
-    # méthode d'instance le reçoit en premier paramètre.
-    #
-    # ``str | None`` signifie « une str, ou None » (None = absence de valeur).
+    # ``@property`` : on écrit ``status.fr`` sans parenthèses.
     @property
     def fr(self) -> str | None:
-        # dict.get(clé) renvoie None si la clé est absente,
-        # alors que dict[clé] lèverait une erreur KeyError.
         return self.labels.get("fr")
 
 
@@ -111,17 +78,14 @@ class Registration:
 class AgendaEvent:
     """Un événement public Open Agenda (dataset ``evenements-publics-openagenda``).
 
-    Reprend les 57 champs de l'API, avec des types riches (datetime, tuples,
+    Reprend les 56 champs de l'API, avec des types riches (datetime, tuples,
     objets-valeurs) au lieu des chaînes brutes.
 
-    Choix des types :
-      - ``tuple[str, ...]`` = séquence immuable de str, de longueur quelconque.
-        On préfère tuple à list car la dataclass est frozen : une list
-        resterait modifiable de l'intérieur (``event.keywords_fr.append(...)``).
-      - ``X | None`` = champ facultatif (peut valoir None).
+    Les collections sont des tuples et non des lists : une list resterait
+    modifiable malgré ``frozen=True``.
     """
 
-    # --- Identité ---
+    # --- Id ---
     uid: str  # ⭐ identifiant unique de l'événement
     slug: str | None
     canonicalurl: str | None  # ⭐ lien vers la fiche, à citer dans les réponses
@@ -139,9 +103,7 @@ class AgendaEvent:
     thumbnail: str | None
     originalimage: str | None
 
-    # --- Dates ---
-    # Les datetime portent le fuseau horaire (+00:00) : on parle de datetime
-    # « aware ». Sans fuseau, un datetime est dit « naive ».
+    # --- Dates (avec fuseau horaire) ---
     updatedat: datetime | None
     daterange_fr: str | None  # ⭐ dates lisibles ("Mardi 2 décembre 2025, 09h30")
     firstdate_begin: datetime | None  # ⭐
@@ -197,16 +159,7 @@ class AgendaEvent:
     registration: tuple[Registration, ...]  # ⭐
     links: tuple[str, ...]
 
-    # -------------------------------------------------------------------------
-    # Méthode de fabrique (factory)
-    # -------------------------------------------------------------------------
-    # ``@classmethod`` : méthode appelée sur la CLASSE, pas sur un objet.
-    # Elle reçoit la classe elle-même en premier paramètre (``cls``, comme
-    # ``self`` pour l'objet). ``cls(...)`` appelle donc le constructeur
-    # d'AgendaEvent.
-    # Usage : ``AgendaEvent.from_record(json_dict)``
-    # Le JSON de l'API est déjà un dict Python : on le convertit directement
-    # en objet du modèle, sans classe intermédiaire.
+    # Factory Method
     @classmethod
     def from_record(cls, record: Mapping[str, Any]) -> AgendaEvent:
         """Construit un événement à partir d'un enregistrement brut de l'API.
@@ -215,16 +168,11 @@ class AgendaEvent:
         registration, links) sont décodés ; les champs multivalués séparés
         par ';' sont découpés en tuples.
         """
-        r = record  # alias court, pour la lisibilité des 57 lignes qui suivent
+        r = record
 
-        # Appel du constructeur avec des *arguments nommés* (``uid=...``) :
-        # l'ordre n'a pas d'importance et chaque valeur est explicitement
-        # rattachée à son champ.
-        #
-        # ``r["uid"]``   → obligatoire : lève KeyError si absent.
-        # ``r.get("x")`` → facultatif : renvoie None si absent.
+        # ``r["uid"]`` est obligatoire ; ``r.get("x")`` renvoie None si absent.
         return cls(
-            uid=str(r["uid"]),  # str(...) convertit en chaîne (ex. l'entier 42 → "42")
+            uid=str(r["uid"]),
             slug=r.get("slug"),
             canonicalurl=r.get("canonicalurl"),
             title_fr=r.get("title_fr"),
@@ -286,13 +234,6 @@ class AgendaEvent:
 # =============================================================================
 # Fonctions de parsing (privées au module)
 # =============================================================================
-#
-# En Python, une fonction peut vivre directement dans un module (un fichier),
-# hors de toute classe.
-#
-# Le préfixe ``_`` est une CONVENTION signifiant « privé, ne pas utiliser hors
-# de ce module ». Python n'a pas de mot-clé private : rien n'empêche
-# techniquement l'accès, mais l'IDE et les linters le signalent.
 
 
 def _load_json(value: Any) -> Any:
@@ -304,34 +245,26 @@ def _load_json(value: Any) -> Any:
     """
     if value is None or value == "":
         return None
-    # isinstance(x, str) : vrai si x est une chaîne de caractères
     if isinstance(value, str):
-        return json.loads(value)  # json.loads : chaîne → dict / list
-    return value  # déjà décodé : on le renvoie tel quel
+        return json.loads(value)
+    return value  # déjà décodé
 
 
 def _to_datetime(value: str | None) -> datetime | None:
-    # ``if not value`` est vrai pour None ET pour "" : en Python, None, "",
-    # 0, [] et {} sont considérés comme faux dans un ``if``.
     if not value:
         return None
-    # fromisoformat lit une date au format ISO, ex. "2025-12-02T08:30:00+00:00".
     return datetime.fromisoformat(value)
 
 
 def _to_tuple(value: Any, sep: str = ";") -> tuple[str, ...]:
-    """Liste JSON ou chaîne 'a;b;c' → tuple de chaînes non vides.
-
-    ``sep: str = ";"`` est un paramètre avec valeur par défaut : Python n'a pas
-    de surcharge de méthodes, on utilise des valeurs par défaut à la place.
-    """
+    """Liste JSON ou chaîne 'a;b;c' → tuple de chaînes non vides."""
     if not value:
-        return ()  # tuple vide
+        return ()
 
     # L'API renvoie soit une vraie liste JSON (keywords_fr), soit une chaîne
     # "a;b;c" (location_tags) : on se ramène dans les deux cas à une liste.
     if isinstance(value, str):
-        items = value.split(sep)  # "a;b;c" → ["a", "b", "c"]
+        items = value.split(sep)
     else:
         items = value
 
@@ -339,7 +272,7 @@ def _to_tuple(value: Any, sep: str = ";") -> tuple[str, ...]:
     result = []
     for item in items:
         if not item:
-            continue  # None ou "" : on passe à l'élément suivant
+            continue
         cleaned = item.strip()
         if cleaned:
             result.append(cleaned)
@@ -379,7 +312,7 @@ def _parse_coded_label(value: Any) -> CodedLabel | None:
     if isinstance(label, str):
         labels = {"fr": label}
     else:
-        labels = dict(label)  # copie du dict
+        labels = dict(label)
     return CodedLabel(id=int(data["id"]), labels=labels)
 
 

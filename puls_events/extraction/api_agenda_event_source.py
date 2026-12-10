@@ -15,7 +15,6 @@ Responsabilités :
 Erreurs : statut HTTP 4xx/5xx → ``requests.HTTPError`` ; plus de 10 000
 résultats (limite de pagination de l'API) → ``OpenAgendaError``, levée plutôt
 que de tronquer silencieusement ; timeout réseau de 30 s par requête.
-
 """
 
 from __future__ import annotations
@@ -35,7 +34,7 @@ BASE_URL = (
 )
 PAGE_SIZE = 100  # maximum autorisé par l'API Explore v2.1 pour ``limit``
 ORDER_BY = "lastdate_end, uid"  # tri stable (uid départage) → pagination sans trou ni doublon
-MAX_RESULTS = 10_000  # offset + limit ne peut pas dépasser 10 000 ; ``_`` = séparateur de milliers
+MAX_RESULTS = 10_000  # offset + limit ne peut pas dépasser 10 000
 # Période fixe (et non relative à la date du jour) : deux réindexations
 # donnent les mêmes événements, quel que soit le jour où on les lance.
 PERIOD_START = date(2026, 6, 1)
@@ -88,7 +87,6 @@ class ApiAgendaEventSource(AgendaEventSource):
         start: date = PERIOD_START,
         end: date = PERIOD_END,
     ) -> None:
-        # Si aucune session n'est fournie (cas normal hors tests), on en crée une.
         if session is None:
             session = requests.Session()
 
@@ -103,23 +101,9 @@ class ApiAgendaEventSource(AgendaEventSource):
     def fetch_events(self) -> Iterator[AgendaEvent]:
         """Implémente l'interface : enregistrements bruts → ``AgendaEvent``.
 
-        Les PARENTHÈSES ``( ... for ... in ... )`` forment une *expression
-        génératrice* :
-          - au moment du ``return``, rien n'est calculé : aucun appel HTTP,
-            aucun ``AgendaEvent`` créé. On renvoie un itérateur « prêt » ;
-          - chaque ``AgendaEvent`` est créé seulement quand l'appelant demande
-            l'élément suivant (boucle ``for``, ``next()``, ``list()``).
-        Avec des CROCHETS ``[ ... for ... in ... ]``, ce serait une liste :
-        toutes les pages seraient téléchargées et converties tout de suite.
-
-        Lecture de la ligne : « pour chaque ``record`` de ``fetch_records()``,
-        donne ``AgendaEvent.from_record(record)`` ». Elle équivaut à ::
-
-            for record in self.fetch_records():
-                yield AgendaEvent.from_record(record)
-
-        Un itérateur ne se parcourt qu'UNE fois : pour relire les événements,
-        il faut rappeler ``fetch_events()``.
+        Les parenthèses forment une *expression génératrice* : rien n'est
+        calculé au ``return``, chaque ``AgendaEvent`` est créé à la demande.
+        Avec des crochets, toutes les pages seraient téléchargées tout de suite.
         """
         return (AgendaEvent.from_record(record) for record in self.fetch_records())
 
@@ -130,22 +114,14 @@ class ApiAgendaEventSource(AgendaEventSource):
         sauvegarder les données brutes dans un fichier JSON, relu ensuite par
         ``FileAgendaEventSource``.
 
-        Cette méthode est un **générateur** : la présence de ``yield`` change
-        complètement son comportement.
-          - L'appel ``client.fetch_records()`` n'exécute RIEN : il renvoie un
-            itérateur.
-          - Chaque fois que le consommateur demande l'élément suivant (boucle
-            ``for``, ``next()``, ``list()``), le code s'exécute jusqu'au
-            prochain ``yield``, renvoie la valeur, puis se met en pause.
-          - Une nouvelle page HTTP n'est donc demandée que quand la précédente
-            a été consommée.
+        Générateur (``yield``) : une nouvelle page HTTP n'est demandée que
+        quand la précédente a été consommée.
         """
         where = build_where(self._department, self._start, self._end)
         offset = 0
         while True:
             payload = self._fetch_page(where, offset)
 
-            # total_count = nombre total de résultats du filtre (pas de la page).
             total = int(payload["total_count"])
             if total > MAX_RESULTS:
                 # Échouer bruyamment plutôt que tronquer silencieusement :
@@ -155,16 +131,11 @@ class ApiAgendaEventSource(AgendaEventSource):
                     f"de pagination de {MAX_RESULTS} : restreindre le filtre."
                 )
 
-            # ``.get("results")`` renvoie None si la clé est absente (au lieu
-            # d'une erreur) : on remplace alors par une liste vide.
             results = payload.get("results")
             if results is None:
                 results = []
 
             for record in results:  # noqa: UP028
-                # ``yield`` : renvoie cet enregistrement à l'appelant et met la
-                # méthode en pause. La page suivante ne sera demandée qu'une fois
-                # tous les enregistrements de cette page consommés.
                 yield record
 
             offset += len(results)
@@ -173,11 +144,9 @@ class ApiAgendaEventSource(AgendaEventSource):
             #    annonce un total plus grand que la réalité) ;
             #  - on a tout lu.
             if not results or offset >= total:
-                return  # dans un générateur, return = fin de l'itération
+                return
 
     def _fetch_page(self, where: str, offset: int) -> dict[str, Any]:
-        # Paramètres de query string.
-        # requests se charge de l'encodage URL (espaces, guillemets…).
         params = {
             "where": where,
             "order_by": ORDER_BY,
@@ -185,7 +154,6 @@ class ApiAgendaEventSource(AgendaEventSource):
             "offset": offset,
         }
         response = self._session.get(self._base_url, params=params, timeout=self._timeout)
-        # Lève requests.HTTPError si statut 4xx/5xx.
-        # Sans cet appel, requests NE lève PAS d'exception sur une erreur HTTP
+        # Sans cet appel, requests ne lève PAS d'exception sur un statut 4xx/5xx.
         response.raise_for_status()
         return response.json()

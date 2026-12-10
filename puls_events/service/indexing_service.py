@@ -22,8 +22,6 @@ from puls_events.storage import VectorStore
 
 DEFAULT_BATCH_SIZE = 64  # nombre de chunks vectorisés par appel à l'API d'embedding
 
-# Un logger par module, nommé d'après le module (``__name__``), par exemple
-# « puls_events.service.chatbot_service » : il apparaît dans chaque ligne de log.
 logger = logging.getLogger(__name__)
 
 
@@ -61,7 +59,6 @@ class IndexingService:
             charge jamais tous les événements d'un coup.
         """
         logger.info("Début de l'indexation complète : la base est vidée")
-        # perf_counter() : horloge précise pour mesurer une durée, en secondes.
         start = time.perf_counter()
         self._store.clear()  # réindexation complète : on repart de zéro
 
@@ -69,16 +66,14 @@ class IndexingService:
         chunk_count = 0
         batch: list[Chunk] = []
         for event in self._source.fetch_events():
-            event_count += 1  # Python n'a pas d'opérateur ++
+            event_count += 1
             event_chunks = self._chunker.chunk(event)
-            batch.extend(event_chunks)  # ajoute les chunks de l'événement au lot
+            batch.extend(event_chunks)
 
             # Lot plein : on le vectorise, on le stocke, puis on repart d'un lot vide.
             if len(batch) >= self._batch_size:
                 chunk_count += self._embed_and_store(batch)
                 batch = []
-                # %s = paramètres du message : le texte
-                # n'est construit que si le niveau INFO est actif.
                 logger.info("%s événements lus, %s chunks indexés", event_count, chunk_count)
 
         # Dernier lot, incomplet (s'il reste des chunks).
@@ -96,6 +91,6 @@ class IndexingService:
             texts.append(chunk.text)
 
         logger.debug("Vectorisation d'un lot de %s chunks", len(texts))
-        vectors = self._embedder.embed_documents(texts)  # un vecteur par texte
+        vectors = self._embedder.embed_documents(texts)
         self._store.add(chunks, vectors)
         return len(chunks)

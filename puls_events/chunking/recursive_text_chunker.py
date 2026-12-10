@@ -41,7 +41,6 @@ class RecursiveTextChunker(Chunker):
         chunk_size: int = DEFAULT_CHUNK_SIZE,
         chunk_overlap: int = DEFAULT_CHUNK_OVERLAP,
     ) -> None:
-        # Si aucun nettoyeur n'est fourni, on utilise celui par défaut.
         if cleaner is None:
             cleaner = HtmlCleaner()
         self._cleaner = cleaner
@@ -52,7 +51,6 @@ class RecursiveTextChunker(Chunker):
         body = self._build_body(event)
         metadata = self._build_metadata(event)
 
-        # split_text renvoie une liste de morceaux de texte, vide si le corps est vide.
         pieces = self._splitter.split_text(body)
         if not pieces:
             # Un événement sans description donne quand même 1 chunk (l'en-tête seul).
@@ -80,7 +78,6 @@ class RecursiveTextChunker(Chunker):
         if event.status:
             status = event.status.fr
 
-        # Liste de couples (libellé, valeur). Les valeurs None ou "" seront ignorées.
         lines = [
             ("Titre", event.title_fr),
             ("Dates", event.daterange_fr),
@@ -93,7 +90,7 @@ class RecursiveTextChunker(Chunker):
 
         header_lines = []
         for label, value in lines:
-            if value:  # faux pour None et pour une chaîne vide
+            if value:
                 header_lines.append(f"{label} : {value}")
         return "\n".join(header_lines)
 

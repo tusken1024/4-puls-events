@@ -24,13 +24,5 @@ class Chunk:
     # Métadonnées affichables dans une réponse (titre, ville, URL, dates…).
     # Valeurs simples uniquement (str, int, float, bool) pour rester
     # sérialisables en JSON (fichier FAISS, colonne JSONB PostgreSQL).
-    #
-    # Piège classique : en Python, une valeur par défaut est évaluée UNE SEULE
-    # FOIS, à la définition. Dans une classe normale,
-    # ``def __init__(self, metadata={})`` partagerait donc le même dict entre
-    # toutes les instances : modifier l'un modifierait les autres.
-    # Pour éviter ce piège, ``@dataclass`` REFUSE ``metadata: dict = {}`` : la
-    # classe lève ``ValueError`` dès sa définition. ``field(default_factory=dict)``
-    # appelle ``dict()`` à chaque construction et crée donc un nouveau dict par
-    # instance.
+    # ``default_factory`` : un nouveau dict par instance (``= {}`` serait partagé).
     metadata: dict[str, Any] = field(default_factory=dict)

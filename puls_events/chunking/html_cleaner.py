@@ -1,9 +1,7 @@
 """Nettoyage du HTML des descriptions (``longdescription_fr``).
 
-On utilise ``html.parser`` de la bibliothèque standard (aucune dépendance à
-ajouter). On hérite de ``HTMLParser`` et on redéfinit ses méthodes
-« callback » : le parseur les appelle au fil de la lecture, à chaque balise
-ouvrante, balise fermante ou morceau de texte rencontré.
+On hérite de ``HTMLParser`` (bibliothèque standard) et on redéfinit ses
+méthodes « callback », appelées à chaque balise ou morceau de texte.
 """
 
 from __future__ import annotations
@@ -25,19 +23,16 @@ class HtmlCleaner:
         if not html:
             return ""
         parser = _TextExtractor()
-        parser.feed(html)  # parcourt le HTML et appelle les callbacks ci-dessous
+        parser.feed(html)
         parser.close()
         return _normalize_whitespace("".join(parser.parts))
 
 
-# Classe privée au module (préfixe _) : détail d'implémentation de HtmlCleaner.
 class _TextExtractor(HTMLParser):
     """Parseur événementiel : reçoit les balises et le texte au fil de la lecture."""
 
     def __init__(self) -> None:
-        # Appelle le constructeur de la classe parente HTMLParser.
-        # convert_charrefs=True : les entités (&amp; &eacute; &nbsp;…) sont
-        # décodées automatiquement.
+        # convert_charrefs=True : décode les entités (&amp; &eacute; &nbsp;…).
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []  # morceaux de texte accumulés, assemblés à la fin
         self._skip_depth = 0  # > 0 quand on est à l'intérieur d'un <script>/<style>
@@ -63,18 +58,12 @@ class _TextExtractor(HTMLParser):
 
 
 def _normalize_whitespace(text: str) -> str:
-    """Espaces multiples → un espace ; lignes vides supprimées.
-
-    ``re`` = expressions régulières. ``r"..."`` est une chaîne *raw* : les
-    ``\\`` ne sont pas interprétés (pratique pour les regex).
-    """
+    """Espaces multiples → un espace ; lignes vides supprimées."""
     text = text.replace("\xa0", " ")  # espace insécable (&nbsp;) → espace normal
 
     clean_lines = []
     for line in text.split("\n"):
-        # Remplace chaque suite d'espaces ou de tabulations par un seul espace,
-        # puis enlève les espaces au début et à la fin de la ligne.
         line = re.sub(r"[ \t]+", " ", line).strip()
-        if line:  # on ne garde pas les lignes vides
+        if line:
             clean_lines.append(line)
     return "\n".join(clean_lines)
