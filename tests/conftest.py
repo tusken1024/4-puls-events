@@ -7,18 +7,29 @@ fichiers de test du dossier, **sans import**.
 Une *fixture* pytest est une fonction décorée par ``@pytest.fixture``. Un test
 la reçoit en déclarant un paramètre du même nom ; pytest l'appelle et injecte
 le résultat : c'est de l'injection de dépendances par nom de paramètre.
+
+Variantes utilisées dans le projet :
+  - ``yield`` au lieu de ``return`` : le code avant le ``yield`` prépare, le
+    test s'exécute au ``yield``, le code après nettoie (fixture ``store`` de
+    ``test_vector_store_contract.py``) ;
+  - ``@pytest.fixture(params=[...])`` : la fixture, et donc chaque test qui
+    l'utilise, est exécutée une fois par valeur (``[faiss]`` puis
+    ``[postgres]``) ;
+  - fixtures fournies par pytest, utilisables sans rien déclarer :
+      ``tmp_path``    dossier temporaire, propre à chaque test ;
+      ``monkeypatch`` remplace un attribut ou une variable d'environnement
+                      le temps du test, puis restaure l'original ;
+      ``capsys``      capture ce que le code affiche sur la console.
 """
 
 import json
 from collections.abc import Callable
-from pathlib import Path  # chemin de fichier
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-# ``__file__`` = chemin de ce fichier. ``.parent`` = son dossier (tests/).
-# L'opérateur ``/`` sur un Path ajoute un morceau de chemin : tests/fixtures.
-# Le chemin ne dépend donc pas du dossier depuis lequel on lance pytest.
+# Relatif à ce fichier : ne dépend pas du dossier depuis lequel on lance pytest.
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
 
@@ -32,10 +43,8 @@ def load_json_fixture() -> Callable[[str], Any]:
             payload = load_json_fixture("openagenda/page_1.json")
     """
 
-    # Fonctionnalité avancée : une fonction définie DANS une fonction.
-    # La fixture renvoie la fonction ``_load`` elle-même (sans parenthèses,
-    # donc sans l'appeler) : c'est le test qui l'appellera ensuite avec le nom
-    # du fichier qu'il veut charger.
+    # Fonction définie dans la fixture et renvoyée sans être appelée : c'est le
+    # test qui l'appelle ensuite avec le nom du fichier à charger.
     def _load(relative_path: str) -> Any:
         path = FIXTURES_DIR / relative_path
         # encoding explicite : sinon Python utilise l'encodage du système.
