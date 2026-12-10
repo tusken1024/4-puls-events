@@ -1,7 +1,7 @@
 """Faux objets réutilisés par plusieurs fichiers de test.
 
-Ils sont écrits à la main, sans librairie de mock. Chaque faux implémente la MÊME interface que la vraie classe : on peut donc
-l'injecter partout où l'interface est attendue.
+Écrits à la main, sans librairie de mock : chaque faux implémente la même
+interface que la vraie classe.
 """
 
 from __future__ import annotations
@@ -58,7 +58,7 @@ class FakeEmbedder(Embedder):
         return self._vector(text)
 
     def _vector(self, text: str) -> list[float]:
-        vector = [0.0] * self._dimension  # liste de « dimension » zéros
+        vector = [0.0] * self._dimension
         vector[-1] = 0.1  # petite composante constante : jamais de vecteur nul
         for word in re.findall(r"\w+", text.lower()):
             # crc32 : hash stable d'une exécution à l'autre (le hash() Python ne l'est pas)
@@ -122,7 +122,7 @@ class FakeRecordingEmbeddings(Embeddings):
 
 
 class FakeRecordingChatModel(FakeListChatModel):
-    """Faux modèle de chat LANGCHAIN : remplace ChatMistralAI ou ChatOllama.
+    """Faux modèle de chat LANGCHAIN : remplace ChatMistralAI, ChatOllama ou ChatOpenAI.
 
     ``FakeListChatModel`` (fourni par LangChain) renvoie, dans l'ordre, les
     réponses de la liste ``responses``. On ajoute la trace des prompts reçus,
@@ -131,15 +131,11 @@ class FakeRecordingChatModel(FakeListChatModel):
     Usage : ``FakeRecordingChatModel(responses=["réponse 1", "réponse 2"])``.
     """
 
-    # Les modèles LangChain sont des classes *pydantic* : leurs attributs se
-    # déclarent comme les champs d'une dataclass. ``Field(default_factory=list)``
-    # crée une nouvelle liste vide pour chaque objet, comme
-    # ``field(default_factory=dict)`` dans ``Chunk``.
+    # Modèle pydantic : ``Field(default_factory=list)`` donne une nouvelle liste par objet.
     prompts: list[str] = Field(default_factory=list)
 
     def _call(self, messages, *args, **kwargs):
-        # messages = liste des messages envoyés au LLM (ici, la seule question) :
-        # on garde leur texte, mis bout à bout.
+        # On garde le texte des messages reçus, mis bout à bout.
         texts = []
         for message in messages:
             texts.append(message.content)

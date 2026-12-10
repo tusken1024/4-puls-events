@@ -1,5 +1,4 @@
-"""Tests de la configuration : le bon paramètre → la bonne implémentation.
-"""
+"""Tests de la configuration : le bon paramètre → la bonne implémentation."""
 
 from pathlib import Path
 
@@ -57,8 +56,7 @@ def create_vector_store_of_dimension_8(settings):
     return config.create_vector_store(settings, 8)
 
 
-# Chaque tuple donne les 3 paramètres d'une exécution du test : la fabrique
-# à appeler, les paramètres invalides et le message d'erreur attendu.
+# Chaque tuple : fabrique à appeler, paramètres invalides, message attendu.
 @pytest.mark.parametrize(
     ("factory", "settings", "message"),
     [

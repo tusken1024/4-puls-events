@@ -24,14 +24,12 @@ def test_index_command(monkeypatch, capsys):
     def fake_create_indexing_service(settings):
         return FakeIndexingService()
 
-    # monkeypatch.setattr : remplace, le temps du test, config.create_indexing_service
-    # par notre fausse fabrique.
     monkeypatch.setattr(config, "create_indexing_service", fake_create_indexing_service)
     monkeypatch.setenv("VECTOR_STORE", "faiss")
 
     main.main(["index"])
 
-    # capsys : fixture pytest qui capture ce qui est écrit sur la console
+    # capsys : capture la sortie console.
     assert capsys.readouterr().out == "3 événements indexés en 4 chunks (faiss)\n"
 
 
@@ -62,8 +60,7 @@ def test_export_command_writes_raw_records(monkeypatch, tmp_path, capsys):
         def fetch_records(self):
             return iter([{"uid": "1"}, {"uid": "2"}])
 
-    # Comme pour les autres commandes : on remplace la fabrique, aucun appel réseau.
-    # La fausse fabrique note aussi le département reçu, pour le vérifier à la fin.
+    # La fausse fabrique note le département reçu, vérifié à la fin.
     departments = []
 
     def fake_create_api_agenda_event_source(settings):
