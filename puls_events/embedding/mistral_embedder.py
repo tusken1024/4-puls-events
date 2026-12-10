@@ -1,9 +1,7 @@
 """Implémentation de ``Embedder`` avec le modèle ``mistral-embed`` de Mistral AI.
 
-On s'appuie sur ``MistralAIEmbeddings`` de LangChain (package
-``langchain-mistralai``), qui gère pour nous l'appel HTTP, le découpage en lots
-et les nouvelles tentatives en cas d'erreur. L'objet LangChain reste CACHÉ dans
-cette classe : le reste de l'application ne connaît que l'interface Embedder.
+La classe adapte ``MistralAIEmbeddings`` (LangChain) à notre interface ``Embedder``
+et lui délègue les appels HTTP, le batching et les retries.
 """
 
 from __future__ import annotations
@@ -42,7 +40,7 @@ class MistralEmbedder(Embedder):
         return self._get_client().embed_query(text)
 
     def _get_client(self) -> Embeddings:
-        """Crée le client LangChain au premier usage seulement (lazy loading).
+        """Crée le client LangChain au premier usage seulement (lazy initialization).
 
         Le constructeur de ``MistralAIEmbeddings`` télécharge un
         tokenizer depuis HuggingFace (accès réseau). Le créer tout de suite

@@ -5,12 +5,8 @@ gratuit, sans clé API, et aucune donnée n'est envoyée à l'extérieur. Modèl
 défaut : ``bge-m3`` (multilingue, vecteurs de 1024 nombres, ~1,2 Go), à
 installer une fois avec ``ollama pull bge-m3``.
 
-Seuls les modèles d'EMBEDDING conviennent (capacité « embedding » dans
-``ollama list`` / ``/api/tags``) : un modèle de chat comme ``qwen2.5`` est refusé
-par le serveur.
-
-Comme pour Mistral, on passe par la classe LangChain ``OllamaEmbeddings``
-(package ``langchain-ollama``), cachée derrière notre interface.
+La classe adapte ``OllamaEmbeddings``(LangChain) à notre interface ``Embedder``
+et lui délègue les appels.
 
 Attention, troncature silencieuse : un texte qui dépasse la fenêtre du modèle
 (2048 tokens mesurés avec bge-m3 sur ce poste) est COUPÉ sans erreur, et la fin

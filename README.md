@@ -141,7 +141,7 @@ Tout se règle dans `.env` :
 | Choix | Où | Pourquoi |
 |---|---|---|
 | **Streaming** des pages | extraction | Uitlisation mémoire limitée, quel que soit le nombre d'événements |
-| **Lazy loading** du client Mistral | embedding | Démarrage et tests sans appel réseau |
+| **Lazy initialization** du client Mistral | embedding | Démarrage et tests sans appel réseau |
 | **Batching** de 64 chunks | indexation | Moins de requêtes, indexation plus rapide |
 | **Chunks de 800 caractères** (overlap de 100) | chunking | Recherche précise, sous la limite du modèle |
 | **Header répété** dans chaque chunk (titre, dates, lieu, statut, public, prix) | chunking | Chaque chunk garde le contexte de son événement |

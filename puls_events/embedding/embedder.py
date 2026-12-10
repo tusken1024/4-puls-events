@@ -19,7 +19,6 @@ class Embedder(ABC):
     @abstractmethod
     def dimension(self) -> int:
         """Taille des vecteurs produits (1024 pour mistral-embed et bge-m3).
-
         Les bases vectorielles en ont besoin pour créer leur index ou leur colonne.
         """
 

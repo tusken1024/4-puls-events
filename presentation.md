@@ -10,7 +10,7 @@ expliquer à l'oral.
 consommée. La mémoire reste limitée à une page (100 événements), quel que soit
 le nombre total d'événements.
 
-**Lazy loading du client Mistral** (embedding) — le constructeur du client
+**Lazy initialization du client Mistral** (embedding) — le constructeur du client
 Mistral télécharge un tokenizer. Il n'est donc créé qu'au premier appel : le
 démarrage de l'application et les tests ne dépendent pas du réseau.
 
