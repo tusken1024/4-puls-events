@@ -45,8 +45,8 @@ PAGE_SIZE = 2  # petite taille de page pour forcer la pagination avec peu d'év�
 # test vérifie ainsi la chaîne ODSQL exacte envoyée à l'API.
 EXPECTED_WHERE = (
     'location_department="Essonne"'
-    " AND lastdate_end >= date'2025-12-01'"
-    " AND firstdate_begin <= date'2026-07-01'"
+    " AND lastdate_end >= date'2026-06-01'"
+    " AND firstdate_begin <= date'2027-06-30'"
 )
 
 

@@ -38,8 +38,8 @@ ORDER_BY = "lastdate_end, uid"  # tri stable (uid départage) → pagination san
 MAX_RESULTS = 10_000  # offset + limit ne peut pas dépasser 10 000 ; ``_`` = séparateur de milliers
 # Période fixe (et non relative à la date du jour) : deux réindexations
 # donnent les mêmes événements, quel que soit le jour où on les lance.
-PERIOD_START = date(2025, 12, 1)
-PERIOD_END = date(2026, 7, 1)
+PERIOD_START = date(2026, 6, 1)
+PERIOD_END = date(2027, 6, 30)
 DEFAULT_TIMEOUT = 30.0  # secondes ; requests n'a PAS de timeout par défaut (attente infinie !)
 
 
@@ -59,8 +59,8 @@ def build_where(department: str, start: date = PERIOD_START, end: date = PERIOD_
 
     Exemple de résultat ::
 
-        location_department="Essonne" AND lastdate_end >= date'2025-12-01'
-        AND firstdate_begin <= date'2026-07-01'
+        location_department="Essonne" AND lastdate_end >= date'2026-06-01'
+        AND firstdate_begin <= date'2027-06-30'
     """
 
     # On échappe \ et " pour éviter une « injection ODSQL » si le nom de

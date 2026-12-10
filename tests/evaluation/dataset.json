@@ -1,6 +1,6 @@
 {
-  "description": "Questions de test du chatbot, avec la réponse attendue rédigée à la main (à relire et corriger par un humain). Construit à partir de data/events.json exporté le 2026-12-09 : Essonne, du 1er décembre 2025 au 1er juillet 2026.",
-  "reference_date": "2026-12-09",
+  "description": "Questions de test du chatbot, avec la réponse attendue rédigée à la main (à relire et corriger par un humain). Construit à partir de data/events.json exporté le 2026-12-10 : Essonne, du 1er juin 2026 au 30 juin 2027.",
+  "reference_date": "2026-12-10",
   "cases": [
     {
       "id": "jazz-bievres",
@@ -9,34 +9,10 @@
       "expected_event_uids": ["7169607"]
     },
     {
-      "id": "marionnettes-sainte-genevieve",
-      "question": "Un spectacle de marionnettes à Sainte-Geneviève-des-Bois ?",
-      "reference_answer": "Les Yeux de Taqqi, théâtre et marionnettes jeune public (dès 4 ans) par la compagnie Paname Pilotis, le mercredi 6 mai 2026 à 15h00 au Centre Culturel Baschet. Sur inscription.",
-      "expected_event_uids": ["49289239"]
-    },
-    {
-      "id": "dumbo-cinema",
-      "question": "Où voir Dumbo au cinéma avec des enfants ?",
-      "reference_answer": "Dumbo est projeté en ciné junior, suivi d'un atelier, le mercredi 4 février 2026 à 15h30 au cinéma François-Truffaut, 19 rue François Mouthon à Chilly-Mazarin.",
-      "expected_event_uids": ["34686348"]
-    },
-    {
       "id": "rock-val-fleury",
       "question": "Le concert Rock, Folk, Pop au château du Val Fleury à Gif-sur-Yvette, c'est quand ?",
       "reference_answer": "Le dimanche 21 juin 2026 au Val Fleury, 2 allée du Val Fleury à Gif-sur-Yvette, avec plusieurs groupes : Musicaine (rock indépendant) à 16h00, Harry Boze (pop rock) à 17h40, Riverside (folk américain) à 19h50 et La Lost Factory (rock) à 22h00.",
       "expected_event_uids": ["42708771", "63176319", "36415030", "71389707"]
-    },
-    {
-      "id": "hommage-boulez",
-      "question": "J'aimerais assister à un hommage à Pierre Boulez.",
-      "reference_answer": "Pour le centenaire de sa naissance, la Bibliothèque universitaire de l'Université Évry Paris-Saclay rend hommage à Pierre Boulez le mercredi 25 mars 2026 à 14h00, salle des lumières, 2 rue André Lalande à Évry-Courcouronnes.",
-      "expected_event_uids": ["58405141"]
-    },
-    {
-      "id": "velo-famille",
-      "question": "Une randonnée à vélo en famille ?",
-      "reference_answer": "La randonnée cyclotouriste « En famille à vélo », organisée par le Club cycliste ollainvillois dans le cadre de Mai à vélo, le samedi 30 mai 2026 à 9h00, départ place de la Mairie à Ollainville. Gratuit.",
-      "expected_event_uids": ["77617095"]
     },
     {
       "id": "visite-courances",
@@ -45,22 +21,46 @@
       "expected_event_uids": ["44442101"]
     },
     {
-      "id": "nocturne-dourdan",
-      "question": "Quand le musée du château de Dourdan ouvre-t-il en nocturne ?",
-      "reference_answer": "Le samedi 23 mai 2026 à partir de 18h00 : ouverture nocturne du Musée du Château de Dourdan, place du Général de Gaulle, avec la maison-musée néogothique et les vestiges médiévaux du château de Philippe Auguste.",
-      "expected_event_uids": ["50144865"]
-    },
-    {
       "id": "fouilles-montlhery",
       "question": "Une visite sur les fouilles archéologiques du château de Montlhéry ?",
       "reference_answer": "Une visite guidée des chantiers de fouilles du château de Montlhéry, menée par une archéologue, le samedi 13 juin 2026 à 9h00, rue de la Tour à Montlhéry (commune de Linas). Limitée à 36 personnes, sur réservation.",
       "expected_event_uids": ["79620918"]
     },
     {
-      "id": "frantz-fanon",
-      "question": "Un événement sur Frantz Fanon à Évry ?",
-      "reference_answer": "La Journée Frantz Fanon « Sur les traces d'une pensée en lutte », le mercredi 18 mars 2026 à 9h00 à l'Université d'Évry, bâtiment Maupertuis, amphi 100. Entrée libre.",
-      "expected_event_uids": ["2695330"]
+      "id": "nuit-etoiles",
+      "question": "Une soirée pour observer les étoiles ?",
+      "reference_answer": "La Nuit des étoiles : conférence et observation du ciel (planètes, galaxies, nébuleuses, constellations à l'œil nu et avec des lunettes d'observation), le samedi 8 août 2026 à 21h00 au Domaine départemental de Méréville, rue Voltaire à Méréville (Le Mérévillois).",
+      "expected_event_uids": ["87746356"]
+    },
+    {
+      "id": "expo-coecke-dourdan",
+      "question": "Une exposition sur Pieter Coecke van Aelst ?",
+      "reference_answer": "L'exposition « (Re)découvrir l'art de Pieter Coecke van Aelst : vierge au perroquet », les 19 et 20 septembre 2026 au Musée du Château de Dourdan, place du Général de Gaulle à Dourdan. Elle présente l'œuvre, sa symbolique et le parcours du peintre, scénographe et maître d'atelier à Anvers.",
+      "expected_event_uids": ["86515791"]
+    },
+    {
+      "id": "appareil-photo-palaiseau",
+      "question": "Un atelier pour comprendre comment fonctionne un appareil photo ?",
+      "reference_answer": "L'atelier « Anatomie d'un appareil photo » de la Fête de la Science, les 9 et 10 octobre 2026 au Bâtiment d'Enseignement Mutualisé, avenue Fresnel à Palaiseau : camera obscura et cyanotype, portraits avec des appareils argentiques. Le vendredi est réservé aux scolaires, le samedi est en accès libre pour le grand public ; places limitées.",
+      "expected_event_uids": ["82308333"]
+    },
+    {
+      "id": "ladaniva-massy",
+      "question": "Quand a lieu le concert de Ladaniva à Massy ?",
+      "reference_answer": "Le jeudi 10 décembre 2026 à 20h30 au Paul B, 6 allée de Québec à Massy, avec Melina en première partie. Ouverture des portes à 19h45, à partir de 25,69 €.",
+      "expected_event_uids": ["10849598"]
+    },
+    {
+      "id": "cine-concert-tout-petits",
+      "question": "Un ciné-concert pour les tout-petits ?",
+      "reference_answer": "Bricolo, ciné-concert de la compagnie Oh ! Oui... (Joachim Latarjet et Alexandra Fleischer), 30 minutes, dès 3 ans, du 26 au 28 janvier 2027 au théâtre Paul B, 6 allée de Québec à Massy. La séance tout public est le mercredi 27 janvier à 15h30, les autres sont réservées aux scolaires.",
+      "expected_event_uids": ["84616996"]
+    },
+    {
+      "id": "hommage-bob-marley",
+      "question": "Un concert en hommage à Bob Marley ?",
+      "reference_answer": "Groundation – A Tribute to Bob Marley, avec une première partie, le dimanche 23 mai 2027 à 18h00 (ouverture des portes à 17h00) au Plan, 1 avenue Louis Aragon à Ris-Orangis. À partir de 32,99 €.",
+      "expected_event_uids": ["91390557"]
     },
     {
       "id": "hors-sujet",
@@ -70,8 +70,8 @@
     },
     {
       "id": "hors-periode",
-      "question": "Quand a lieu le concert de Ladaniva à Massy ?",
-      "reference_answer": "Je n'ai trouvé aucun événement qui corresponde à votre demande : ce concert n'est pas dans les événements disponibles.",
+      "question": "Où voir Dumbo au cinéma avec des enfants ?",
+      "reference_answer": "Je n'ai trouvé aucun événement qui corresponde à votre demande : la projection de Dumbo n'est pas dans les événements disponibles.",
       "expected_event_uids": []
     }
   ]

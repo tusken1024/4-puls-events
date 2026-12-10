@@ -168,7 +168,8 @@ Les deux bases sont interchangeables : sur 6 questions, elles renvoient les
 | Taille | 21 Mo (`data/faiss/`) | 27 Mo (table `event_chunks`) |
 | À choisir pour | démo, dev, sans serveur | données partagées, requêtes SQL, production |
 
-Indexation complète avec Ollama : 1 226 événements, 1 901 passages, **37 s**.
+Indexation complète avec Ollama (période précédente, décembre 2025 → juillet
+2026) : 1 226 événements, 1 901 passages, **37 s**.
 Le temps est passé dans le modèle d'embedding, pas dans la base.
 
 ---
@@ -176,10 +177,15 @@ Le temps est passé dans le modèle d'embedding, pas dans la base.
 ## 5. Données
 
 - **Source** : jeu de données OpenDataSoft `evenements-publics-openagenda`,
-  filtré sur l'Essonne et sur une **période fixe**, du 1er décembre 2025 au
-  1er juillet 2026 (événements qui ont lieu, au moins en partie, pendant cette
-  période). Une période fixe, et non relative à la date du jour, garantit que
-  deux réindexations donnent les mêmes données.
+  filtré sur l'Essonne et sur une **période fixe**, du 1er juin 2026 au
+  30 juin 2027 (événements qui ont lieu, au moins en partie, pendant cette
+  période) : environ 6 mois de passé et 6 mois de futur autour de
+  mi-décembre 2026. Une période fixe, et non relative à la date du jour,
+  garantit que deux réindexations donnent les mêmes données.
+- **Répartition** : la majorité des événements sont dans le passé (pic en
+  septembre 2026, rentrée culturelle). Le futur est peu rempli, car les
+  organisateurs publient leurs événements sur Open Agenda quelques semaines
+  avant leur date : réindexer régulièrement pour l'enrichir.
 - **Pagination** : 100 événements par page, tri stable pour éviter doublons et
   oublis entre pages.
 - **Travail hors ligne** : `export` sauvegarde les données brutes dans
@@ -264,7 +270,7 @@ Les tests suivent l'arborescence du code (`tests/model/`, `tests/service/`…).
 | configuration | bon paramètre → bonne implémentation ; clé manquante → erreur claire |
 
 **Résultats des tests d'intégration :**
-- ✅ vraie API Open Agenda : 1 226 événements sur la période ;
+- ✅ vraie API Open Agenda : 2 006 événements sur la période (10 décembre 2026) ;
 - ✅ contrat de stockage sur la vraie base PostgreSQL + pgvector ;
 - ✅ Ollama `bge-m3` : « Où écouter de la musique ? » est plus proche de
   « Concert de jazz » que de « Exposition de peinture », sans mot commun ;
@@ -288,6 +294,9 @@ RAGAS_LLM=thaura uv run pytest -m evaluation -s
 - **Jeu de test** (`tests/evaluation/dataset.json`) : 12 questions annotées à
   la main (réponse attendue + événements attendus), dont 2 dont la bonne
   réponse est « aucun événement » (hors sujet, événement hors période).
+  Les questions couvrent toute la période, passé et futur (juin 2026 → mai
+  2027). À reconstruire à chaque changement de période : un événement sorti
+  de la période ne peut plus être retrouvé.
 - **Juge** : choisi par `RAGAS_LLM`, indépendamment du LLM du chatbot.
 - **Chaque essai est conservé** dans `data/evaluation/`, sans écraser les
   précédents :
@@ -311,8 +320,10 @@ change dès que le texte du prompt change) et nombre de questions.
 
 ### Résultats (9 décembre 2026)
 
-Données du 1er décembre 2025 au 1er juillet 2026, chatbot Ollama `qwen2.5:7b`,
-embedder `bge-m3`, base FAISS, juge Thaura (essai `2026-12-09_13h03`) :
+Données de la période précédente (1er décembre 2025 → 1er juillet 2026) et
+jeu de questions correspondant, chatbot Ollama `qwen2.5:7b`, embedder
+`bge-m3`, base FAISS, juge Thaura (essai `2026-12-09_13h03`). Ces résultats
+sont à refaire sur la nouvelle période :
 
 | Métrique | Moyenne |
 |---|---|
