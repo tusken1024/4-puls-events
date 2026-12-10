@@ -53,7 +53,6 @@ uv run puls ask "un concert de jazz ce week-end ?"
 | `uv run pytest` | tests unitaires |
 | `uv run pytest -m integration` | tests d'intégration (réseau, Ollama, PostgreSQL) |
 | `uv run pytest -m evaluation -s` | évaluation de la qualité du chatbot avec Ragas |
-| `uv run pytest -m bench -s` | benchmark FAISS / PostgreSQL : temps de recherche, mêmes résultats |
 | `docker compose up -d` | démarre PostgreSQL + pgvector (facultatif) |
 
 ---
@@ -226,16 +225,15 @@ curl -X POST http://127.0.0.1:8000/ask \
 ## 7. Tests
 
 ```bash
-uv run pytest            # 188 tests unitaires, en 2 secondes, sans réseau
+uv run pytest            # 183 tests unitaires, en 2 secondes, sans réseau
 ```
 
 | Type | Nombre | Ce qui est vérifié |
 |---|---|---|
-| **Unitaires** | 188 | Chaque couche isolée, avec des Fake (LLM, embedder, connexion, endpoint HTTP) |
+| **Unitaires** | 183 | Chaque couche isolée, avec des Fake (LLM, embedder, connexion, endpoint HTTP) |
 | **Intégration** (`-m integration`) | 17 | Vraie API Open Agenda, Vrai Ollama, Vraie base PostgreSQL, Vrais LLM |
 | **Contrat** | 12 × 2 | les mêmes tests sur FAISS et sur PostgreSQL : les 2 bases sont réellement interchangeables |
 | **Évaluation** (`-m evaluation`) | 1 | mesure de la qualité des réponses avec Ragas (§8) |
-| **Benchmark** (`-m bench`) | 1 | FAISS et PostgreSQL : temps de recherche et mêmes résultats |
 
 Les tests suivent l'arborescence du code (`tests/model/`, `tests/service/`…).
 
