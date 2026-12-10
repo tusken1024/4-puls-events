@@ -168,8 +168,7 @@ Les deux bases sont interchangeables : sur 6 questions, elles renvoient les
 | Taille | 21 Mo (`data/faiss/`) | 27 Mo (table `event_chunks`) |
 | À choisir pour | démo, dev, sans serveur | données partagées, requêtes SQL, production |
 
-Indexation complète avec Ollama (période précédente, décembre 2025 → juillet
-2026) : 1 226 événements, 1 901 passages, **37 s**.
+Indexation complète avec Ollama : 2 006 événements, 2 857 chunk, **53 s**.
 Le temps est passé dans le modèle d'embedding, pas dans la base.
 
 ---
@@ -318,27 +317,31 @@ change dès que le texte du prompt change) et nombre de questions.
 | `context_recall` | les passages contiennent-ils l'information attendue ? | recherche |
 | `retrieval_recall` (maison, sans LLM) | part des événements attendus retrouvés | recherche |
 
-### Résultats (9 décembre 2026)
+### Résultats (10 décembre 2026)
 
-Données de la période précédente (1er décembre 2025 → 1er juillet 2026) et
-jeu de questions correspondant, chatbot Ollama `qwen2.5:7b`, embedder
-`bge-m3`, base FAISS, juge Thaura (essai `2026-12-09_13h03`). Ces résultats
-sont à refaire sur la nouvelle période :
+Données du 1er juin 2026 au 30 juin 2027 (2 006 événements), chatbot Ollama
+`qwen2.5:7b`, embedder `bge-m3`, base FAISS, juge Thaura (essai
+`2026-12-10_12h28`) :
 
 | Métrique | Moyenne |
 |---|---|
-| faithfulness | 0,68 |
-| answer_relevancy | 0,72 |
-| context_precision | 0,83 |
-| context_recall | 0,86 |
+| faithfulness | 0,77 |
+| answer_relevancy | 0,80 |
+| context_precision | 0,91 |
+| context_recall | 0,88 |
 | retrieval_recall | 1,00 |
 
 | Constat | Explication |
 |---|---|
-| **La recherche est le point fort** | les 10 questions qui attendent des événements les retrouvent tous (`retrieval_recall` = 1) ; les moyennes de précision et de rappel sont tirées vers le bas par la question hors sujet, notée 0 par construction |
-| **Le chatbot reste dans son rôle** | hors sujet (« capitale du Japon ? ») ou événement hors période : il répond qu'il n'a rien trouvé, sans inventer |
-| **`faithfulness` moyen (0,68)** | les réponses reprennent des détails (adresse, code postal, lien) présents dans les passages mais que le juge ne retrouve pas toujours mot pour mot |
+| **La recherche est le point fort** | les 10 questions qui attendent des événements les retrouvent tous (`retrieval_recall` = 1), dans le passé comme dans le futur ; les moyennes de précision et de rappel sont tirées vers le bas par la question hors sujet, notée 0 par construction |
+| **Le chatbot reste dans son rôle** | hors sujet (« capitale du Japon ? ») ou événement hors période (Dumbo, février 2026) : il répond qu'il n'a rien trouvé, sans inventer |
+| **Réponse incomplète sur plusieurs événements** | pour le concert du Val Fleury (4 groupes, 4 événements), la réponse n'en cite que 3 (`context_recall` = 0,6) |
+| **`answer_relevancy` plus faible sur les listes** | quand le chatbot répond par une liste (« Voici les événements… ») plutôt que par une phrase, la note baisse (0,54 pour le ciné-concert) |
 | **Variabilité du juge** | deux exécutions varient de quelques centièmes : comparer les tendances avec le même juge |
+
+L'essai précédent (`2026-12-09_13h03` : 0,68 / 0,72 / 0,83 / 0,86 / 1,00)
+portait sur l'ancienne période et un autre jeu de questions : les chiffres ne
+se comparent pas directement.
 
 **Difficultés rencontrées :** Ragas remplace silencieusement les erreurs du
 juge par des notes vides ; le juge est donc vérifié avant l'évaluation, pour
