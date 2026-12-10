@@ -1,8 +1,7 @@
 """Tests de ``IndexingService``.
 
-Les dépendances externes (source, embedder, base) sont remplacées par des
-faux (``tests/fakes.py``), passés au constructeur du service. Seul le
-découpeur est le vrai : il est rapide et n'utilise pas le réseau.
+Dépendances externes remplacées par des faux (``tests/fakes.py``) ; seul le
+découpeur est le vrai.
 """
 
 from puls_events.chunking import RecursiveTextChunker
@@ -33,7 +32,6 @@ def make_service(source_events, store=None, batch_size=64):
         store=store,
         batch_size=batch_size,
     )
-    # Renvoie 3 valeurs (un tuple) ; l'appelant les récupère dans 3 variables.
     return service, embedder, store
 
 
@@ -57,7 +55,6 @@ def test_index_all_stores_every_chunk_with_its_vector():
 
 def test_index_all_clears_store_first():
     store = FakeVectorStore()
-    # ``_`` : nom conventionnel d'une variable dont on ignore la valeur.
     service, _, _ = make_service(events(2), store=store)
 
     service.index_all()
