@@ -12,7 +12,7 @@ pour voir l'affichage :
 
 Prérequis :
   - la base est indexée (``uv run puls index``) avec l'EMBEDDER du .env ;
-  - le LLM du chatbot (``LLM``) et le LLM juge (``RAGAS_LLM``, mistral par
+  - le LLM du chatbot (``LLM``) et le LLM juge (``RAGAS_LLM``, thaura par
     défaut) sont disponibles.
 """
 
@@ -30,7 +30,7 @@ from tests.evaluation.evaluation_service import METRIC_COLUMNS, create_evaluatio
 @pytest.mark.evaluation
 def test_evaluate_chatbot_with_ragas():
     settings = config.Settings.from_env()  # lit aussi le .env
-    judge_name = os.getenv("RAGAS_LLM", "mistral")
+    judge_name = os.getenv("RAGAS_LLM", "thaura")
     cases = load_cases()
     evaluation_service = create_evaluation_service(settings, judge_name)
 
