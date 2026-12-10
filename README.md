@@ -47,12 +47,13 @@ uv run puls ask "un concert de jazz ce week-end ?"
 |---|---|
 | `uv run puls export` | télécharge les événements de l'API dans `data/events.json` |
 | `uv run puls index` | découpe, vectorise et stocke tous les événements (réindexation complète) |
-| `uv run puls search "…"` | recherche sémantique seule : affiche les passages les plus proches |
-| `uv run puls ask "…"` | réponse du chatbot, avec la liste des événements sources |
+| `uv run puls search "sortie famille"` | recherche sémantique seule : affiche les chunks les plus proches |
+| `uv run puls ask "sortie famille"` | réponse du chatbot, avec la liste des événements sources |
 | `uv run puls serve` | démarre l'API REST : http://127.0.0.1:8000/docs |
 | `uv run pytest` | tests unitaires |
 | `uv run pytest -m integration` | tests d'intégration (réseau, Ollama, PostgreSQL) |
 | `uv run pytest -m evaluation -s` | évaluation de la qualité du chatbot avec Ragas |
+| `uv run pytest -m bench -s` | benchmark FAISS / PostgreSQL : temps de recherche, mêmes résultats |
 | `docker compose up -d` | démarre PostgreSQL + pgvector (facultatif) |
 
 ---
@@ -66,20 +67,14 @@ INDEXATION (uv run puls index)
   Open Agenda ─► événements ─► découpage en chunks ─► vectorisation ─► stockage dans base vectorielle
 
 QUESTION (uv run puls ask "…"  ou  POST /ask)
-  question ─► vecteur ─► 5 passages les plus proches ─► prompt ─► LLM ─► réponse + sources
+  question ─► vectorisations ─► 5 chunks les plus proches ─► prompt ─► LLM ─► réponse + sources
 ```
 
 | Étape du RAG | Ce qui se passe |
 |---|---|
-| **Retrieval** (recherche) | la question est vectorisée ; la base renvoie les 5 plus proches (similarité cosinus) |
+| **Retrieval** (recherche) | la question est vectorisée ; la base renvoie les 5 chunks les plus proches (similarité cosinus) |
 | **Augmented** (prompt) | consignes + événements trouvés + question |
 | **Generation** (réponse) | le LLM écarte les événements hors sujet et rédige la réponse, sans rien inventer |
-
-**Pourquoi un LLM, si la recherche trouve déjà les événements ?** La recherche
-renvoie des passages *qui ressemblent* à la question, pas une réponse : une
-question sur un « concert de jazz » peut ramener un atelier d'éveil musical qui
-contient le mot « jazz ». La recherche apporte les **faits**, le LLM apporte la
-**compréhension** et la **formulation**.
 
 ---
 
@@ -111,7 +106,7 @@ couches du dessus ne connaissent que ces interfaces.
 |---|---|---|---|
 | Modèle | `model/` | objets de données immuables | `AgendaEvent` (les champs de l'API), `Chunk`, `SearchResult`, `ChatbotAnswer` |
 | Extraction | `extraction/` | lire les événements | API Open Agenda, ou fichier JSON local |
-| Découpage | `chunking/` | transformer un événement en passages | découpeur récursif LangChain + nettoyage HTML |
+| Découpage | `chunking/` | transformer un événement en chunks | découpeur récursif LangChain + nettoyage HTML |
 | Vectorisation | `embedding/` | transformer un texte en vecteur | Ollama `bge-m3` (local), Mistral `mistral-embed` (API) |
 | Stockage | `storage/` | stocker et rechercher les vecteurs | FAISS (fichiers locaux), PostgreSQL + pgvector |
 | Service | `service/` | orchestrer les couches | indexation, recherche, chatbot |
@@ -128,14 +123,14 @@ couches du dessus ne connaissent que ces interfaces.
 
 Tout se règle dans `.env` :
 
-| Variable | Valeurs | En plus dans `.env` |
-|---|---|---|
-| `EVENTS_SOURCE` | `file` (défaut), `api` | — |
-| `EMBEDDER` | `ollama` (défaut), `mistral` | `MISTRAL_API_KEY` pour Mistral |
-| `VECTOR_STORE` | `faiss` (défaut), `postgres` | base démarrée avec `docker compose up -d` |
-| `LLM` | `ollama` (défaut, `qwen2.5:7b`), `mistral`, `thaura` | `MISTRAL_API_KEY` ou `THAURA_API_KEY` |
-| `RAGAS_LLM` | `mistral` (défaut), `ollama`, `thaura` | juge de l'évaluation (§8) |
-| `LOG_LEVEL` | `INFO` (défaut), `DEBUG`, `WARNING` | — |
+| Variable | Défaut | Autres valeurs | En plus dans `.env` |
+|---|---|---|---|
+| `EVENTS_SOURCE` | `file` | `api` | — |
+| `EMBEDDER` | `ollama` (`bge-m3`) | `mistral` | `MISTRAL_API_KEY` pour Mistral |
+| `VECTOR_STORE` | `faiss` | `postgres` | base démarrée avec `docker compose up -d` |
+| `LLM` | `ollama` (`qwen2.5:7b`) | `mistral`, `thaura` | `MISTRAL_API_KEY` ou `THAURA_API_KEY` |
+| `RAGAS_LLM` | `thaura` | `mistral`, `ollama` | juge de l'évaluation (§8) |
+| `LOG_LEVEL` | `INFO` | `DEBUG`, `WARNING` | — |
 
 > Changer d'embedder impose de relancer `uv run puls index` : les vecteurs de
 > deux modèles différents ne sont pas comparables.
@@ -146,30 +141,16 @@ Tout se règle dans `.env` :
 
 | Choix | Où | Pourquoi |
 |---|---|---|
-| **Lecture paresseuse** (générateur `yield`) | extraction | Les pages de l'API ne sont demandées qu'au fur et à mesure : l'utilisation de la mémoire reste limitée, quel que soit le nombre d'événements |
-| **Création paresseuse** (*lazy loading*) du client Mistral | embedding | Son constructeur télécharge un tokenizer : il n'est créé qu'au premier appel, pour que le démarrage et les tests ne dépendent pas du réseau |
-| **Traitement par lots** de 64 passages | indexation | Un appel au modèle d'embedding par lot limite le nombre de requete et diminue le temps de traitement |
-| **Passages de 800 caractères** (chevauchement 100) | découpage | Assez courts pour une recherche précise, sous la limite du modèle (bge-m3 tronque sans erreur au-delà de 2 048 tokens) |
-| **En-tête répété** dans chaque passage (titre, dates, lieu, statut, public, prix) | découpage | Un chunck inclut le contexte ou son événement; le statut « Annulé » évite de recommander un événement annulé |
-| **Ajout tout ou rien** | stockage | Une erreur (doublon, mauvaise dimension) n'ajoute rien ; en PostgreSQL, grâce à une transaction |
-| **Prompt strict** + `temperature=0` | chatbot | Répondre uniquement à partir des événements fournis, avec des réponses stables |
+| **Streaming** des pages | extraction | Uitlisation mémoire limitée, quel que soit le nombre d'événements |
+| **Lazy loading** du client Mistral | embedding | Démarrage et tests sans appel réseau |
+| **Batching** de 64 chunks | indexation | Moins de requêtes, indexation plus rapide |
+| **Chunks de 800 caractères** (overlap de 100) | chunking | Recherche précise, sous la limite du modèle |
+| **Header répété** dans chaque chunk (titre, dates, lieu, statut, public, prix) | chunking | Chaque chunk garde le contexte de son événement |
+| **Ajout atomique** | stockage | Une erreur n'ajoute rien |
+| **Prompt strict** + `temperature=0` | chatbot | Pas d'hallucination, réponses stables |
 | **Réponse structurée** (texte + sources) | chatbot, API | Le client affiche titre, dates et lien |
-| **Route `def` et non `async def`** | API | l'appel au LLM est bloquant : FastAPI l'exécute dans un thread séparé, le serveur reste disponible |
-| **Logs** (module standard `logging`) | services | niveau réglé par `LOG_LEVEL` ; les logs vont sur la sortie d'erreur, séparés des résultats |
-
-### FAISS ou PostgreSQL ?
-
-Les deux bases sont interchangeables : sur 6 questions, elles renvoient les
-5 mêmes passages dans le même ordre, avec des scores identiques à 10⁻⁷ près.
-
-| | FAISS | PostgreSQL + pgvector |
-|---|---|---|
-| Recherche (4 126 passages, données précédentes) | ~1 ms | ~38 ms |
-| Taille | 21 Mo (`data/faiss/`) | 27 Mo (table `event_chunks`) |
-| À choisir pour | démo, dev, sans serveur | données partagées, requêtes SQL, production |
-
-Indexation complète avec Ollama : 2 006 événements, 2 857 chunk, **53 s**.
-Le temps est passé dans le modèle d'embedding, pas dans la base.
+| **Route sync** | API | Le serveur reste disponible pendant l'appel au LLM |
+| **Logs** | services | Niveau réglable, séparés des résultats |
 
 ---
 
@@ -190,7 +171,7 @@ Le temps est passé dans le modèle d'embedding, pas dans la base.
 - **Travail hors ligne** : `export` sauvegarde les données brutes dans
   `data/events.json`, relues ensuite avec `EVENTS_SOURCE=file`.
 
-Exemple de passage indexé :
+Exemple de chunk indexé :
 
 ```
 Titre : Atelier pour adultes : papiers à la colle
@@ -245,15 +226,16 @@ curl -X POST http://127.0.0.1:8000/ask \
 ## 7. Tests
 
 ```bash
-uv run pytest            # 183 tests unitaires, en 2 secondes, sans réseau
+uv run pytest            # 188 tests unitaires, en 2 secondes, sans réseau
 ```
 
 | Type | Nombre | Ce qui est vérifié |
 |---|---|---|
-| **Unitaires** | 183 | Chaque couche isolée, avec des Fake (LLM, embedder, connexion, endpoint HTTP) |
+| **Unitaires** | 188 | Chaque couche isolée, avec des Fake (LLM, embedder, connexion, endpoint HTTP) |
 | **Intégration** (`-m integration`) | 17 | Vraie API Open Agenda, Vrai Ollama, Vraie base PostgreSQL, Vrais LLM |
 | **Contrat** | 12 × 2 | les mêmes tests sur FAISS et sur PostgreSQL : les 2 bases sont réellement interchangeables |
 | **Évaluation** (`-m evaluation`) | 1 | mesure de la qualité des réponses avec Ragas (§8) |
+| **Benchmark** (`-m bench`) | 1 | FAISS et PostgreSQL : temps de recherche et mêmes résultats |
 
 Les tests suivent l'arborescence du code (`tests/model/`, `tests/service/`…).
 
@@ -282,12 +264,12 @@ Les tests suivent l'arborescence du code (`tests/model/`, `tests/service/`…).
 ## 8. Évaluation du chatbot (Ragas)
 
 [Ragas](https://docs.ragas.io/) mesure la qualité d'un RAG : un LLM « juge »
-lit la question, les passages trouvés, la réponse du chatbot et la réponse
+lit la question, les chunks trouvés, la réponse du chatbot et la réponse
 attendue, puis attribue des notes entre 0 et 1. C'est une **mesure**, pas un
 test qui réussit ou échoue.
 
 ```bash
-RAGAS_LLM=thaura uv run pytest -m evaluation -s
+uv run pytest -m evaluation -s
 ```
 
 - **Jeu de test** (`tests/evaluation/dataset.json`) : 12 questions annotées à
@@ -302,19 +284,19 @@ RAGAS_LLM=thaura uv run pytest -m evaluation -s
 
 | Fichier | Contenu |
 |---|---|
-| `ragas_results_2026-12-09_14h05.csv` | détail de l'essai : une ligne par question (réponse, passages, notes) |
+| `ragas_results_2026-12-09_14h05.csv` | détail de l'essai : une ligne par question (réponse, chunks, notes) |
 | `ragas_history.csv` | une ligne par essai : date, paramètres et moyennes, pour comparer les essais |
 
 Paramètres enregistrés : modèle du chatbot, modèle juge, embedder, base,
-nombre de passages (`top_k`), taille des passages, empreinte du prompt (elle
+nombre de chunks (`top_k`), taille des chunks, empreinte du prompt (elle
 change dès que le texte du prompt change) et nombre de questions.
 
 | Métrique | Question posée | Partie évaluée |
 |---|---|---|
-| `faithfulness` | la réponse n'affirme-t-elle que ce qui est dans les passages ? | génération |
+| `faithfulness` | la réponse n'affirme-t-elle que ce qui est dans les chunks ? | génération |
 | `answer_relevancy` | la réponse traite-t-elle la question ? | génération |
-| `context_precision` | les passages utiles sont-ils en tête ? | recherche |
-| `context_recall` | les passages contiennent-ils l'information attendue ? | recherche |
+| `context_precision` | les chunks utiles sont-ils en tête ? | recherche |
+| `context_recall` | les chunks contiennent-ils l'information attendue ? | recherche |
 | `retrieval_recall` (maison, sans LLM) | part des événements attendus retrouvés | recherche |
 
 ### Résultats (10 décembre 2026)
