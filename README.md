@@ -1,4 +1,4 @@
-# Puls-Events — chatbot RAG des événements culturels
+# Puls-Events — chatbot des événements culturels
 
 Chatbot qui répond aux questions sur les événements culturels de
 l'Essonne, à partir des données publiques **Open Agenda** (jeu OpenDataSoft
