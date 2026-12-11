@@ -136,7 +136,7 @@ techniques dans le sens où circulent les données. Le modèle est transverse.
 ```bash
 curl -X POST http://127.0.0.1:8000/ask \
      -H "Content-Type: application/json" \
-     -d '{"question": "Un concert ce week-end ?"}'
+     -d '{"question": "Une randonnée ce week-end ?"}'
 ```
 
 Codes : `200` ; `422` si le corps est invalide ou la question vide (le chatbot
@@ -147,17 +147,12 @@ source est indisponible.
 
 ## 6. Tests
 
-| Type | Nombre | Ce qui est vérifié |
-|---|---|---|
-| **Unitaires** | 315 | chaque classe seule, ses dépendances remplacées par des faux ; en 3 s, sans réseau |
-| **Intégration** (`-m integration`) | 28 | Open Agenda, Ollama, Thaura et une base PostgreSQL de test (`puls_events_test`) |
-| **Contrat** | 12 × 2 | les mêmes tests sur FAISS et sur PostgreSQL |
-| **API lancée** (`scripts/api_test.py`) | 16 | vraies requêtes HTTP : `/health`, `/metadata`, 13 questions, question vide → `422` |
-
-```bash
-uv run python scripts/api_test.py                                  # http://127.0.0.1:8000
-uv run python scripts/api_test.py http://localhost:8000 --rebuild  # réindexe d'abord
-```
+| Type | Commande | Nombre | Ce qui est vérifié |
+|---|---|---|---|
+| **Unitaires** | `uv run pytest` | 315 | chaque classe seule, avec des mock |
+| **Intégration** | `uv run pytest -m integration` | 28 | vrais services : Open Agenda, Ollama, Thaura, PostgreSQL de test |
+| **Contrat** | `uv run pytest tests/storage/test_vector_store_contract.py -m ""` | 12 × 2 | mêmes tests sur FAISS et PostgreSQL |
+| **API lancée** | `uv run python scripts/api_test.py` | 16 | requêtes HTTP sur l'API démarrée |
 
 ---
 
