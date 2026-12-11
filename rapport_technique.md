@@ -1,8 +1,9 @@
 # Rapport technique — Assistant intelligent de recommandation d'événements culturels
 
-**Projet** : Puls-Events, POC d'un chatbot RAG
-**Date** : 11 décembre 2026
-**Dépôt** : voir [README.md](README.md) pour l'installation et les commandes
+**Projet** : Puls-Events, POC d'un chatbot RAG\
+**Date** : 11 décembre 2026\
+**Dépôt** : <https://github.com/tusken1024/4-puls-events> (installation et
+commandes : [README.md](README.md))
 
 ---
 
