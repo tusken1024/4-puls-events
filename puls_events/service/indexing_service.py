@@ -56,6 +56,10 @@ class IndexingService:
         # en même temps, traités dans deux threads différents.
         self._lock = threading.Lock()
 
+    def chunk_count(self) -> int:
+        """Nombre de chunks déjà présents dans la base."""
+        return self._store.count()
+
     def index_all(self) -> IndexingReport:
         """Vide la base, puis lit, découpe, vectorise et stocke tous les événements.
 

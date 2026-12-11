@@ -1,7 +1,7 @@
 """Point d'entrée en ligne de commande, avec cinq commandes.
 
     uv run puls export [fichier]   API → fichier JSON (pour EVENTS_SOURCE=file)
-    uv run puls index              source → chunks → vecteurs → base
+    uv run puls index [--if-empty] source → chunks → vecteurs → base
     uv run puls search "question"  recherche dans la base (chunks bruts)
     uv run puls ask "question"     réponse du chatbot à une question
     uv run puls serve              démarre l'API REST (http://127.0.0.1:8000/docs)
@@ -28,7 +28,8 @@ def main(argv: list[str] | None = None) -> None:
     export.add_argument("file", nargs="?", help="fichier de sortie (défaut : EVENTS_FILE_PATH)")
 
     # index
-    commands.add_parser("index", help="(ré)indexe tous les événements dans la base vectorielle")
+    index = commands.add_parser("index", help="(ré)indexe tous les événements dans la base vectorielle")
+    index.add_argument("--if-empty", action="store_true", help="n'indexe que si la base est vide (démarrage Docker)")
 
     # search
     search = commands.add_parser("search", help="recherche les chunks les plus proches d'une question")
@@ -53,6 +54,10 @@ def main(argv: list[str] | None = None) -> None:
             _export(settings, Path(args.file) if args.file else settings.events_file_path)
         case "index":
             indexing_service = config.create_indexing_service(settings)
+            # argparse transforme « --if-empty » en attribut ``if_empty``.
+            if args.if_empty and indexing_service.chunk_count() > 0:
+                print(f"Index déjà présent ({indexing_service.chunk_count()} chunks) : rien à faire")
+                return
             report = indexing_service.index_all()
             print(f"{report.events} événements indexés en {report.chunks} chunks ({settings.vector_store})")
         case "search":

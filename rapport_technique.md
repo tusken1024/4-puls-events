@@ -293,6 +293,24 @@ vérifiée par des tests de contrat communs.
 API REST **FastAPI** : `POST /ask`, `POST /rebuild`, `GET /metadata`,
 `GET /health`, documentation Swagger générée sur `/docs` (détails en §6).
 
+L'API est **conteneurisée** avec Docker (`docker compose up --build app`) :
+
+| Élément | Choix |
+|---|---|
+| Image | `python:3.12-slim`, dépendances installées avec `uv sync --frozen --no-dev` (versions exactes de `uv.lock`, sans les outils de test) ; 907 Mo |
+| Cache de construction | dépendances copiées et installées avant le code : modifier le code ne réinstalle pas les dépendances |
+| Démarrage | `scripts/docker_entrypoint.sh` : export si absent, `puls index --if-empty` (index construit seulement si la base est vide), puis `puls serve` |
+| Données | volume `puls-data` : export et index FAISS conservés entre deux lancements |
+| Modèles | Ollama reste sur la machine hôte (réseau `host`) : pas de modèles de plusieurs Go dans l'image |
+| Secrets | `.env` lu au lancement (`env_file`), exclu de l'image (`.dockerignore`) |
+| Sécurité | processus lancé par un utilisateur sans droits d'administration |
+| Supervision | `healthcheck` Docker sur `/health` |
+
+Vérification (11 décembre 2026) : premier démarrage en ~2 minutes (export
+puis indexation de 2 857 chunks en 56 s), `scripts/api_test.py --rebuild` tout
+vert contre le conteneur ; au redémarrage, l'index est réutilisé
+(« Index déjà présent (2857 chunks) : rien à faire »).
+
 ### 2.7 Technologies utilisées
 
 | Domaine | Technologie |
@@ -304,6 +322,7 @@ API REST **FastAPI** : `POST /ask`, `POST /rebuild`, `GET /metadata`,
 | LLM | Ollama `qwen2.5:7b` (local), Mistral, Thaura |
 | Base vectorielle | FAISS (`faiss-cpu`), PostgreSQL 17 + pgvector (Docker) |
 | API | FastAPI, Pydantic, Uvicorn |
+| Conteneurisation | Docker, Docker Compose |
 | Tests, évaluation | pytest, Ragas |
 
 ---
@@ -539,7 +558,7 @@ for source in response.json()["sources"]:
 
 | Type | Nombre | Contenu |
 |---|---|---|
-| Unitaires | 197 | chaque couche isolée avec des faux (source, embedder, base, LLM) ; routes testées par de vraies requêtes HTTP (`TestClient`) |
+| Unitaires | 196 | chaque couche isolée avec des faux (source, embedder, base, LLM) ; routes testées par de vraies requêtes HTTP (`TestClient`) |
 | Intégration (`-m integration`) | 17 | vraie API Open Agenda, vrai Ollama, vraie base PostgreSQL, vrais LLM |
 | Contrat | 12 × 2 | les mêmes tests sur FAISS et PostgreSQL |
 | Évaluation (`-m evaluation`) | 1 | Ragas sur le jeu de test annoté (§7) |
@@ -705,8 +724,9 @@ Fleury… c'est quand ? » (`context_recall` 0,6) : la réponse cite 3 groupes s
 
 **Passage en production via**
 
-- une image **Docker** de l'API, avec PostgreSQL + pgvector comme base
-  partagée (pool de connexions, index HNSW si le volume grandit) ;
+- l'image **Docker** existante, déployée sur un serveur, avec PostgreSQL +
+  pgvector comme base partagée (pool de connexions, index HNSW si le volume
+  grandit) et Ollama ou une API de LLM accessible depuis ce serveur ;
 - une **réindexation planifiée** (quotidienne) via `/rebuild`, protégé par une
   clé d'API ;
 - un **pipeline CI** qui lance les tests unitaires à chaque modification ;
@@ -722,11 +742,13 @@ Fleury… c'est quand ? » (`context_recall` 0,6) : la réponse cite 3 groupes s
 ├── rapport_technique.md    ce rapport
 ├── presentation.md         notes de soutenance (mesures, questions probables)
 ├── pyproject.toml, uv.lock dépendances (uv)
-├── docker-compose.yml      PostgreSQL + pgvector (facultatif)
+├── Dockerfile              image de l'API
+├── docker-compose.yml      services app (API) et postgres (PostgreSQL + pgvector)
 ├── .env.example            variables de configuration
 ├── scripts/
 │   ├── build_index.sh      construction de l'index (export si besoin, puis indexation)
-│   └── api_test.py         test fonctionnel de l'API lancée
+│   ├── api_test.py         test fonctionnel de l'API lancée
+│   └── docker_entrypoint.sh démarrage du conteneur (export, index si vide, API)
 ├── data/
 │   ├── events.json         export brut de l'API (travail hors ligne)
 │   ├── faiss/              index FAISS persistant

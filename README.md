@@ -43,19 +43,47 @@ indexe ; `--refresh` pour les retélécharger) :
 uv run puls ask "un concert de jazz ce week-end ?"
 ```
 
+### Avec Docker
+
+L'API tourne dans un conteneur ; Ollama reste sur la machine (modèles installés
+comme ci-dessus).
+
+```bash
+docker compose up --build app
+```
+
+Au premier démarrage, le conteneur télécharge les événements et construit
+l'index (environ 2 minutes), puis démarre l'API sur http://localhost:8000/docs.
+L'export et l'index sont gardés dans le volume `puls-data` : les démarrages
+suivants sont immédiats. Pour vérifier le conteneur :
+
+```bash
+uv run python scripts/api_test.py http://localhost:8000
+```
+
+| Fichier | Rôle |
+|---|---|
+| `Dockerfile` | image de l'API : Python 3.12, dépendances installées avec `uv` (sans les outils de test), utilisateur sans droits d'administration |
+| `scripts/docker_entrypoint.sh` | au démarrage : export si absent, `puls index --if-empty`, puis `puls serve` |
+| `docker-compose.yml` | service `app` (réseau de la machine pour joindre Ollama et PostgreSQL, `.env` lu au lancement, jamais copié dans l'image) et service `postgres` |
+
+> `network_mode: host` fonctionne sous Linux. Sous Mac ou Windows, remplacer
+> par `ports: ["8000:8000"]` et définir `OLLAMA_BASE_URL=http://host.docker.internal:11434`.
+
 | Commande | Rôle |
 |---|---|
 | `./scripts/build_index.sh` | construit l'index : `export` si `data/events.json` est absent, puis `index` |
 | `uv run python scripts/api_test.py` | test fonctionnel de l'API lancée (§6) |
 | `uv run puls export` | télécharge les événements de l'API dans `data/events.json` |
-| `uv run puls index` | découpe, vectorise et stocke tous les événements (réindexation complète) |
+| `uv run puls index` | découpe, vectorise et stocke tous les événements (réindexation complète) ; `--if-empty` : seulement si la base est vide |
 | `uv run puls search "sortie famille"` | recherche sémantique seule : affiche les chunks les plus proches |
 | `uv run puls ask "sortie famille"` | réponse du chatbot, avec la liste des événements sources |
 | `uv run puls serve` | démarre l'API REST : http://127.0.0.1:8000/docs |
 | `uv run pytest` | tests unitaires |
 | `uv run pytest -m integration` | tests d'intégration (réseau, Ollama, PostgreSQL) |
 | `uv run pytest -m evaluation -s` | évaluation de la qualité du chatbot avec Ragas |
-| `docker compose up -d` | démarre PostgreSQL + pgvector (facultatif) |
+| `docker compose up --build app` | API dans un conteneur Docker |
+| `docker compose up -d postgres` | démarre PostgreSQL + pgvector (facultatif) |
 
 ---
 
@@ -129,7 +157,7 @@ Tout se règle dans `.env` :
 |---|---|---|---|
 | `EVENTS_SOURCE` | `file` | `api` | — |
 | `EMBEDDER` | `ollama` (`bge-m3`) | `mistral` | `MISTRAL_API_KEY` pour Mistral |
-| `VECTOR_STORE` | `faiss` | `postgres` | base démarrée avec `docker compose up -d` |
+| `VECTOR_STORE` | `faiss` | `postgres` | base démarrée avec `docker compose up -d postgres` |
 | `LLM` | `ollama` (`qwen2.5:7b`) | `mistral`, `thaura` | `MISTRAL_API_KEY` ou `THAURA_API_KEY` |
 | `RAGAS_LLM` | `thaura` | `mistral`, `ollama` | juge de l'évaluation (§8) |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `WARNING` | — |
@@ -265,12 +293,12 @@ uv run python scripts/api_test.py http://localhost:8000 --rebuild  # réindexe d
 ## 7. Tests
 
 ```bash
-uv run pytest            # 197 tests unitaires, en 2 secondes, sans réseau
+uv run pytest            # 196 tests unitaires, en 2 secondes, sans réseau
 ```
 
 | Type | Nombre | Ce qui est vérifié |
 |---|---|---|
-| **Unitaires** | 197 | Chaque couche isolée, avec des Fake (LLM, embedder, connexion, endpoint HTTP) |
+| **Unitaires** | 196 | Chaque couche isolée, avec des Fake (LLM, embedder, connexion, endpoint HTTP) |
 | **Intégration** (`-m integration`) | 17 | Vraie API Open Agenda, Vrai Ollama, Vraie base PostgreSQL, Vrais LLM |
 | **Contrat** | 12 × 2 | les mêmes tests sur FAISS et sur PostgreSQL : les 2 bases sont réellement interchangeables |
 | **Évaluation** (`-m evaluation`) | 1 | mesure de la qualité des réponses avec Ragas (§8) |
@@ -353,7 +381,6 @@ juge Thaura :
 |---|---|
 | critères (ville, dates, âge) traités uniquement par la recherche sémantique | extraire ces filtres de la question avant la recherche |
 | le chatbot ne connaît pas la date du jour | ajouter la date dans le prompt et écarter les événements passés |
-| lancement manuel de l'API | image Docker « clé en main » |
 | `/rebuild` accessible sans authentification | protéger les routes d'administration (clé d'API) |
 | 12 questions d'évaluation | enrichir le jeu de test et le relancer après chaque changement |
 | `faithfulness` moyen (0,68) | ajuster le prompt et comparer les essais dans `ragas_history.csv` |

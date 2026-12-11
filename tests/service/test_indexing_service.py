@@ -125,3 +125,12 @@ def test_index_all_releases_the_lock_after_a_failure():
     # Deuxième essai : la même erreur, et non « indexation déjà en cours ».
     with pytest.raises(OSError, match="source indisponible"):
         service.index_all()
+
+
+def test_chunk_count_reads_the_store():
+    service, _, _ = make_service(events(3))
+    assert service.chunk_count() == 0
+
+    service.index_all()
+
+    assert service.chunk_count() == 3

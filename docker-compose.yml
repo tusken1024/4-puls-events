@@ -1,8 +1,30 @@
-# PostgreSQL + extension pgvector, pour PostgresVectorStore.
-# Démarrer : docker compose up -d     Arrêter : docker compose down
-# DSN correspondant (valeur par défaut de POSTGRES_DSN) :
+# Services Docker du projet.
+#
+#   docker compose up --build app   API dans un conteneur : http://localhost:8000/docs
+#   docker compose up -d postgres   PostgreSQL + pgvector seul (VECTOR_STORE=postgres)
+#   docker compose down             arrête tout
+#
+# DSN de PostgreSQL (valeur par défaut de POSTGRES_DSN) :
 #   postgresql://puls:puls@localhost:5432/puls_events
 services:
+  app:
+    build: .
+    image: puls-events
+    # Réseau de la machine hôte : le conteneur joint Ollama (localhost:11434) et
+    # PostgreSQL (localhost:5432) comme l'application lancée sans Docker.
+    # Fonctionne sous Linux ; sous Mac/Windows, retirer cette ligne, ajouter
+    # « ports: ["8000:8000"] » et OLLAMA_BASE_URL=http://host.docker.internal:11434.
+    network_mode: host
+    env_file:
+      - path: .env  # clés API et choix des implémentations ; jamais copié dans l'image
+        required: false
+    volumes:
+      - puls-data:/app/data  # export et index FAISS conservés entre deux lancements
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      start_period: 10m  # le premier démarrage télécharge et indexe les événements
+
   postgres:
     image: pgvector/pgvector:pg17
     environment:
@@ -20,3 +42,4 @@ services:
 
 volumes:
   pgdata:
+  puls-data:

@@ -33,6 +33,42 @@ def test_index_command(monkeypatch, capsys):
     assert capsys.readouterr().out == "3 événements indexés en 4 chunks (faiss)\n"
 
 
+class FakeIndexingService:
+    """Faux service d'indexation : base de ``chunks`` chunks, note les indexations."""
+
+    def __init__(self, chunks):
+        self.chunks = chunks
+        self.index_calls = 0
+
+    def chunk_count(self):
+        return self.chunks
+
+    def index_all(self):
+        self.index_calls += 1
+        return IndexingReport(events=3, chunks=4)
+
+
+def test_index_if_empty_skips_a_filled_base(monkeypatch, capsys):
+    service = FakeIndexingService(chunks=2857)
+    monkeypatch.setattr(config, "create_indexing_service", lambda settings: service)
+
+    main.main(["index", "--if-empty"])
+
+    assert service.index_calls == 0
+    assert capsys.readouterr().out == "Index déjà présent (2857 chunks) : rien à faire\n"
+
+
+def test_index_if_empty_indexes_an_empty_base(monkeypatch, capsys):
+    service = FakeIndexingService(chunks=0)
+    monkeypatch.setattr(config, "create_indexing_service", lambda settings: service)
+    monkeypatch.setenv("VECTOR_STORE", "faiss")
+
+    main.main(["index", "--if-empty"])
+
+    assert service.index_calls == 1
+    assert "3 événements indexés en 4 chunks" in capsys.readouterr().out
+
+
 def test_search_command(monkeypatch, capsys):
     result = SearchResult(
         Chunk("1-0", "1", "...", {"title": "Concert", "city": "Évry", "daterange": "12 mai", "url": "https://x"}),
