@@ -453,6 +453,11 @@ des vecteurs normalisés, c'est une recherche par similarité cosinus. À 2 857
 vecteurs, la recherche exacte prend ~0,6 ms : un index approximatif n'apporte
 rien à ce volume.
 
+**Reconstruction de l'index** : `./scripts/build_index.sh` télécharge les
+événements s'ils sont absents (`--refresh` pour les retélécharger), puis vide
+et reconstruit la base. Depuis l'API, `POST /rebuild` reconstruit la base à
+partir de la source configurée (`EVENTS_SOURCE` : fichier ou API).
+
 **Stratégie de persistance**
 
 | | FAISS (défaut) | PostgreSQL + pgvector |
@@ -534,15 +539,27 @@ for source in response.json()["sources"]:
 
 | Type | Nombre | Contenu |
 |---|---|---|
-| Unitaires | 193 | chaque couche isolée avec des faux (source, embedder, base, LLM) ; routes testées par de vraies requêtes HTTP (`TestClient`) |
+| Unitaires | 197 | chaque couche isolée avec des faux (source, embedder, base, LLM) ; routes testées par de vraies requêtes HTTP (`TestClient`) |
 | Intégration (`-m integration`) | 17 | vraie API Open Agenda, vrai Ollama, vraie base PostgreSQL, vrais LLM |
 | Contrat | 12 × 2 | les mêmes tests sur FAISS et PostgreSQL |
 | Évaluation (`-m evaluation`) | 1 | Ragas sur le jeu de test annoté (§7) |
+| Fonctionnel (`scripts/api_test.py`) | 4 vérifications (5 avec `--rebuild`) | vraies requêtes HTTP sur l'API lancée : `/health`, `/metadata` (base non vide), `/ask` (réponse et sources), `/ask` vide → `422` |
 
 Vérification manuelle sur l'application réelle (10 décembre 2026) :
 `/rebuild` → `{"events": 2006, "chunks": 2857}` ; un second `/rebuild` lancé
 pendant le premier → `409` ; `/ask` « Un concert de jazz à Bièvres ? » → le
 concert du Centre Ratel, avec son lien.
+
+Sortie de `scripts/api_test.py` sur l'API réelle (11 décembre 2026) :
+
+```
+✅ GET  /health
+✅ GET  /metadata  2857 chunks, ollama/bge-m3, ollama/qwen2.5:7b, faiss
+✅ POST /ask  « Un concert de jazz à Bièvres ? » → 3 sources, 1re : Concert de jazz
+✅ POST /ask (question vide → 422)
+
+Tout est OK.
+```
 
 **Gestion des erreurs / limitations**
 
@@ -707,6 +724,9 @@ Fleury… c'est quand ? » (`context_recall` 0,6) : la réponse cite 3 groupes s
 ├── pyproject.toml, uv.lock dépendances (uv)
 ├── docker-compose.yml      PostgreSQL + pgvector (facultatif)
 ├── .env.example            variables de configuration
+├── scripts/
+│   ├── build_index.sh      construction de l'index (export si besoin, puis indexation)
+│   └── api_test.py         test fonctionnel de l'API lancée
 ├── data/
 │   ├── events.json         export brut de l'API (travail hors ligne)
 │   ├── faiss/              index FAISS persistant
@@ -731,6 +751,7 @@ Fleury… c'est quand ? » (`context_recall` 0,6) : la réponse cite 3 groupes s
 | Répertoire | Contenu |
 |---|---|
 | `puls_events/` | code de l'application, une couche par dossier |
+| `scripts/` | scripts de construction de l'index et de test de l'API |
 | `tests/` | tests unitaires, d'intégration (`-m integration`) et d'évaluation (`-m evaluation`) |
 | `data/` | données exportées, index FAISS, résultats d'évaluation |
 

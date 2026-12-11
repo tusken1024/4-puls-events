@@ -32,14 +32,11 @@ Par défaut, tout tourne en local avec ollama. Installer une fois les deux modè
 ollama pull bge-m3 && ollama pull qwen2.5:7b
 ```
 
-Puis :
+Puis construire l'index (télécharge les événements s'ils sont absents, puis
+indexe ; `--refresh` pour les retélécharger) :
 
 ```bash
-uv run puls export
-```
-
-```bash
-uv run puls index
+./scripts/build_index.sh
 ```
 
 ```bash
@@ -48,6 +45,8 @@ uv run puls ask "un concert de jazz ce week-end ?"
 
 | Commande | Rôle |
 |---|---|
+| `./scripts/build_index.sh` | construit l'index : `export` si `data/events.json` est absent, puis `index` |
+| `uv run python scripts/api_test.py` | test fonctionnel de l'API lancée (§6) |
 | `uv run puls export` | télécharge les événements de l'API dans `data/events.json` |
 | `uv run puls index` | découpe, vectorise et stocke tous les événements (réindexation complète) |
 | `uv run puls search "sortie famille"` | recherche sémantique seule : affiche les chunks les plus proches |
@@ -243,17 +242,35 @@ for source in response.json()["sources"]:
 | `/rebuild` alors qu'une indexation est déjà en cours | `409` |
 | problème interne (LLM ou source indisponible…) | `500` |
 
+### Test fonctionnel de l'API lancée
+
+`scripts/api_test.py` envoie de vraies requêtes à l'API en cours d'exécution
+(`uv run puls serve`, ou le conteneur) et vérifie chaque endpoint. Code de
+sortie 1 si une vérification échoue.
+
+```bash
+uv run python scripts/api_test.py                                  # http://127.0.0.1:8000
+uv run python scripts/api_test.py http://localhost:8000 --rebuild  # réindexe d'abord
+```
+
+```
+✅ GET  /health
+✅ GET  /metadata  2857 chunks, ollama/bge-m3, ollama/qwen2.5:7b, faiss
+✅ POST /ask  « Un concert de jazz à Bièvres ? » → 3 sources, 1re : Concert de jazz
+✅ POST /ask (question vide → 422)
+```
+
 ---
 
 ## 7. Tests
 
 ```bash
-uv run pytest            # 193 tests unitaires, en 2 secondes, sans réseau
+uv run pytest            # 197 tests unitaires, en 2 secondes, sans réseau
 ```
 
 | Type | Nombre | Ce qui est vérifié |
 |---|---|---|
-| **Unitaires** | 193 | Chaque couche isolée, avec des Fake (LLM, embedder, connexion, endpoint HTTP) |
+| **Unitaires** | 197 | Chaque couche isolée, avec des Fake (LLM, embedder, connexion, endpoint HTTP) |
 | **Intégration** (`-m integration`) | 17 | Vraie API Open Agenda, Vrai Ollama, Vraie base PostgreSQL, Vrais LLM |
 | **Contrat** | 12 × 2 | les mêmes tests sur FAISS et sur PostgreSQL : les 2 bases sont réellement interchangeables |
 | **Évaluation** (`-m evaluation`) | 1 | mesure de la qualité des réponses avec Ragas (§8) |
