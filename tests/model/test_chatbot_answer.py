@@ -63,6 +63,7 @@ def test_answer_converts_to_json():
                 "score": 0.87,
             }
         ],
+        "period": None,
     }
 
 

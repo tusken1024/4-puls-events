@@ -11,13 +11,16 @@ sans toucher au code :
     EMBEDDER=mistral | ollama
     VECTOR_STORE=faiss | postgres
     LLM=mistral | ollama | thaura
+    PERIOD_EXTRACTOR=rules | llm
 """
 
 from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 import psycopg
@@ -31,6 +34,7 @@ from puls_events.chunking import Chunker, RecursiveTextChunker
 from puls_events.embedding import Embedder, MistralEmbedder, OllamaEmbedder
 from puls_events.extraction import AgendaEventSource, ApiAgendaEventSource, FileAgendaEventSource
 from puls_events.extraction.api_agenda_event_source import PERIOD_END, PERIOD_START
+from puls_events.period import LlmPeriodExtractor, PeriodExtractor, RuleBasedPeriodExtractor
 from puls_events.service import ChatbotService, IndexingService, MetadataService, SearchService
 from puls_events.storage import FaissVectorStore, PostgresVectorStore, VectorStore
 
@@ -71,6 +75,9 @@ class Settings:
     thaura_base_url: str = "https://backend.thaura.ai/v1"  # API compatible OpenAI
     thaura_chat_model: str = "thaura"
 
+    # période des questions datées
+    period_extractor: str = "rules"  # "rules" (code seul) ou "llm"
+
     # log
     log_level: str = "INFO"
 
@@ -105,6 +112,8 @@ class Settings:
             thaura_api_key=os.getenv("THAURA_API_KEY", default.thaura_api_key),
             thaura_base_url=os.getenv("THAURA_BASE_URL", default.thaura_base_url),
             thaura_chat_model=os.getenv("THAURA_CHAT_MODEL", default.thaura_chat_model),
+
+            period_extractor=os.getenv("PERIOD_EXTRACTOR", default.period_extractor),
 
             log_level=os.getenv("LOG_LEVEL", default.log_level),
         )
@@ -214,12 +223,27 @@ def create_chat_model(settings: Settings) -> BaseChatModel:
             raise ValueError(f"LLM inconnu : {other!r} (attendu : mistral, ollama, thaura)")
 
 
-def create_chatbot_service(settings: Settings) -> ChatbotService:
+def create_period_extractor(settings: Settings, chat_model: BaseChatModel) -> PeriodExtractor:
+    """``chat_model`` : le LLM du chatbot, réutilisé par l'implémentation ``llm``."""
+    match settings.period_extractor:
+        case "rules":
+            return RuleBasedPeriodExtractor()
+        case "llm":
+            return LlmPeriodExtractor(chat_model)
+        case other:
+            raise ValueError(f"PERIOD_EXTRACTOR inconnu : {other!r} (attendu : rules, llm)")
+
+
+def create_chatbot_service(settings: Settings, today: Callable[[], date] = date.today) -> ChatbotService:
+    """``today`` : date du jour (fixée par l'évaluation sur la date de son jeu de test)."""
     search_service = create_search_service(settings)
     chat_model = create_chat_model(settings)
+    period_extractor = create_period_extractor(settings, chat_model)
     return ChatbotService(
         search_service=search_service,
         chat_model=chat_model,
+        period_extractor=period_extractor,
+        today=today,
     )
 
 
@@ -275,14 +299,13 @@ def create_api_services(settings: Settings) -> ApiServices:
     store = create_vector_store(settings, embedder.dimension())
     chat_model = create_chat_model(settings)
     search_service = SearchService(embedder=embedder, store=store)
+    period_extractor = create_period_extractor(settings, chat_model)
+
     metadata_service = create_metadata_service(settings, store)
+    chatbot_service = ChatbotService(search_service=search_service, chat_model=chat_model, period_extractor=period_extractor, )
+    indexing_service = IndexingService(source=event_source, chunker=chunker, embedder=embedder, store=store, )
     return ApiServices(
-        chatbot=ChatbotService(search_service=search_service, chat_model=chat_model),
-        indexing=IndexingService(
-            source=event_source,
-            chunker=chunker,
-            embedder=embedder,
-            store=store,
-        ),
+        chatbot=chatbot_service,
+        indexing=indexing_service,
         metadata=metadata_service,
     )

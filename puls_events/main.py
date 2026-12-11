@@ -70,6 +70,8 @@ def main(argv: list[str] | None = None) -> None:
         case "ask":
             chatbot_service = config.create_chatbot_service(settings)
             chatbot_answer = chatbot_service.ask(args.question)
+            if chatbot_answer.period is not None:
+                print(f"\nPériode comprise : {chatbot_answer.period.describe()}")
             print(f"\nPuls Events : {chatbot_answer.answer}")
             if chatbot_answer.sources:
                 print("\nSources :")

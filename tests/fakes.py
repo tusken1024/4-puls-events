@@ -17,7 +17,8 @@ from pydantic import Field
 
 from puls_events.embedding import Embedder
 from puls_events.extraction import AgendaEventSource
-from puls_events.model import AgendaEvent, Chunk, SearchResult
+from puls_events.model import AgendaEvent, Chunk, Period, SearchResult
+from puls_events.period import PeriodExtractor
 from puls_events.service import MetadataService
 from puls_events.storage import VectorStore
 
@@ -157,3 +158,15 @@ def make_metadata_service(store: VectorStore) -> MetadataService:
         embedder="ollama/bge-m3",
         llm="ollama/qwen2.5:7b",
     )
+
+
+class FakePeriodExtractor(PeriodExtractor):
+    """Faux extracteur : renvoie toujours ``period`` et note les appels (question, date du jour)."""
+
+    def __init__(self, period: Period | None) -> None:
+        self.period = period
+        self.calls: list[tuple[str, date]] = []
+
+    def extract(self, question: str, today: date) -> Period | None:
+        self.calls.append((question, today))
+        return self.period

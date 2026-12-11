@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from puls_events.model.period import Period
 from puls_events.model.search_result import SearchResult
 
 
@@ -48,3 +49,4 @@ class ChatbotAnswer:
 
     answer: str  # texte rédigé par le LLM (ou message fixe si rien n'est trouvé)
     sources: list[AnswerSource]  # un élément par événement, trié par similarité
+    period: Period | None = None  # période comprise dans la question (« ce week-end »…), sinon None

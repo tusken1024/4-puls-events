@@ -1,5 +1,6 @@
 """Tests de la configuration : le bon paramètre → la bonne implémentation."""
 
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -12,6 +13,7 @@ from puls_events.config import Settings
 from puls_events.embedding import MistralEmbedder, OllamaEmbedder
 from puls_events.extraction.api_agenda_event_source import PERIOD_END, PERIOD_START
 from puls_events.extraction import ApiAgendaEventSource, FileAgendaEventSource
+from puls_events.period import LlmPeriodExtractor, RuleBasedPeriodExtractor
 from puls_events.service import ChatbotService, IndexingService, SearchService
 from puls_events.storage import FaissVectorStore, PostgresVectorStore
 
@@ -127,6 +129,7 @@ def test_default_settings():
     assert settings.events_source == "file"
     assert settings.embedder == "ollama"
     assert settings.vector_store == "faiss"
+    assert settings.period_extractor == "rules"
 
 
 def test_chat_model_ollama():
@@ -184,6 +187,36 @@ def test_chatbot_service_is_assembled(tmp_path):
     assert isinstance(chatbot, ChatbotService)
     assert isinstance(chatbot._search_service, SearchService)  # le RAG utilise la recherche
     assert isinstance(chatbot._chat_model, ChatOllama)
+    assert isinstance(chatbot._period_extractor, RuleBasedPeriodExtractor)  # par défaut
+
+
+def test_period_extractor_llm_shares_the_chat_model(tmp_path):
+    settings = Settings(llm="ollama", faiss_directory=tmp_path, period_extractor="llm")
+
+    chatbot = config.create_chatbot_service(settings)
+
+    assert isinstance(chatbot._period_extractor, LlmPeriodExtractor)
+    assert chatbot._period_extractor._chat_model is chatbot._chat_model
+
+
+def test_period_extractor_unknown():
+    with pytest.raises(ValueError, match="PERIOD_EXTRACTOR inconnu"):
+        config.create_period_extractor(Settings(period_extractor="regex"), chat_model=None)
+
+
+def test_period_extractor_from_env(monkeypatch):
+    monkeypatch.setenv("PERIOD_EXTRACTOR", "llm")
+
+    assert Settings.from_env().period_extractor == "llm"
+
+
+def test_chatbot_service_receives_today(tmp_path):
+    def fixed_today():
+        return date(2026, 12, 10)
+
+    chatbot = config.create_chatbot_service(Settings(llm="ollama", faiss_directory=tmp_path), today=fixed_today)
+
+    assert chatbot._today is fixed_today
 
 
 def test_llm_settings_from_env(monkeypatch):

@@ -65,7 +65,9 @@ flowchart LR
     subgraph Question["Question (puls ask ou POST /ask)"]
         U([Utilisateur]) -->|question| WEB[API FastAPI]
         WEB --> CB[ChatbotService]
-        CB --> SS[SearchService]
+        CB -->|question + date du jour| PE[PeriodExtractor<br/>période demandée]
+        PE -->|Period| CB
+        CB --> SS[SearchService<br/>filtre sur la période]
         SS --> EMB2[Embedder]
         SS -->|top 5 chunks| VS
         CB -->|prompt| LLM[LLM LangChain<br/>qwen2.5:7b / Mistral / Thaura]
@@ -77,77 +79,35 @@ flowchart LR
 Les deux flux partagent **le même embedder** : la question et les chunks
 doivent être vectorisés par le même modèle pour être comparables.
 
+**Questions avec une date** (« un concert ce week-end ? ») : le
+`PeriodExtractor` trouve la période mentionnée dans la question. Deux
+implémentations, choisies par `PERIOD_EXTRACTOR` : des règles écrites en
+Python (défaut) ou le LLM, qui reçoit la date du jour et les périodes usuelles
+calculées par le code. La
+recherche prend alors les 10 chunks les plus proches et ne garde que ceux
+dont l'événement a lieu pendant la période (`firstdate_begin` ≤ fin et
+`lastdate_end` ≥ début), puis les 5 premiers. Une période peut être ouverte :
+« avant Noël » commence aujourd'hui, « à partir du 20 décembre » finit au
+31 décembre 9999 (`date.max`), ce qui garde la même comparaison.
+
 ### 2.2 Architecture en couches
 
 Le code est organisé en couches empilées : chaque couche n'appelle que celle
-du dessous, à travers son interface. Le **modèle** est transverse : ses objets
-de données circulent entre toutes les couches.
+du dessous, à travers son interface. On lit le schéma de haut en bas :
 
-```mermaid
-flowchart TB
-    CONFIG["<b>config.py</b> : lit le .env, choisit les implémentations et les assemble"]
+- deux **entrées** séparées, l'API REST et la console, sans logique métier ;
+- la couche **service**, qui orchestre indexation, recherche, chatbot et métadonnées ;
+- les **couches techniques**, empilées dans le sens où circulent les données :
+  les événements entrent par l'**extraction** (en bas), sont découpés
+  (**chunking**), vectorisés (**embedding**) puis stockés (**storage**) ;
+- le **modèle**, transverse : ses objets de données circulent entre toutes les couches.
 
-    subgraph ENTREE["ENTRÉE : main.py, api.py, web/"]
-        CLI["<b>Ligne de commande</b><br/>export · index · search · ask · serve"]
-        WEB["<b>API REST</b> : ChatbotRoute · IndexRoute · MetadataRoute<br/>/ask · /rebuild · /metadata · /health"]
-    end
+![Architecture en couches](docs/architecture_couches.svg)
 
-    subgraph SERVICE["SERVICE : service/"]
-        S1["IndexingService"]
-        S2["SearchService"]
-        S3["ChatbotService"]
-        S4["MetadataService"]
-    end
-
-    subgraph TECH["COUCHES TECHNIQUES : une interface, plusieurs implémentations"]
-        T1["<b>Extraction</b><br/>AgendaEventSource<br/><i>API · fichier</i>"]
-        T2["<b>Découpage</b><br/>Chunker<br/><i>récursif + HtmlCleaner</i>"]
-        T3["<b>Vectorisation</b><br/>Embedder<br/><i>Ollama · Mistral</i>"]
-        T4["<b>Stockage</b><br/>VectorStore<br/><i>FAISS · PostgreSQL</i>"]
-    end
-
-    subgraph EXT["SYSTÈMES EXTERNES"]
-        X1[("API Open Agenda")]
-        X2[("Ollama · Mistral · Thaura")]
-        X3[("FAISS · PostgreSQL")]
-    end
-
-    subgraph MODEL["MODÈLE : model/ (transverse)"]
-        M1["AgendaEvent"]
-        M2["Chunk"]
-        M3["SearchResult"]
-        M4["ChatbotAnswer"]
-        M5["SystemMetadata"]
-    end
-
-    %% Liens invisibles (~~~) : ils imposent seulement l'empilement des couches.
-    CONFIG ~~~ CLI & WEB
-    CLI & WEB ~~~ S1 & S2 & S3 & S4
-    S1 & S2 & S3 & S4 ~~~ T1 & T2 & T3 & T4
-    T2 ~~~ X2
-    T1 --> X1
-    T3 --> X2
-    T4 --> X3
-    CONFIG ~~~ M1 ~~~ M2 ~~~ M3 ~~~ M4 ~~~ M5
-
-    classDef entree fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
-    classDef service fill:#dcfce7,stroke:#16a34a,color:#14532d
-    classDef tech fill:#fef3c7,stroke:#d97706,color:#78350f
-    classDef ext fill:#f3f4f6,stroke:#6b7280,color:#111827
-    classDef model fill:#f3e8ff,stroke:#9333ea,color:#581c87
-    classDef config fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
-    class CLI,WEB entree
-    class S1,S2,S3,S4 service
-    class T1,T2,T3,T4 tech
-    class X1,X2,X3 ext
-    class M1,M2,M3,M4,M5 model
-    class CONFIG config
-    style ENTREE fill:#eff6ff,stroke:#2563eb
-    style SERVICE fill:#f0fdf4,stroke:#16a34a
-    style TECH fill:#fffbeb,stroke:#d97706
-    style EXT fill:#f9fafb,stroke:#6b7280,stroke-dasharray:4
-    style MODEL fill:#faf5ff,stroke:#9333ea,stroke-width:2px
-```
+La compréhension des dates (`PeriodExtractor`, règles ou LLM) n'est pas une
+couche : c'est un détail interne du `ChatbotService`, branché lui aussi par
+une interface. `config.py` lit le `.env`, crée chaque implémentation et la
+passe aux constructeurs des services.
 
 | Règle | Conséquence |
 |---|---|
@@ -208,11 +168,21 @@ classDiagram
     VectorStore <|.. FaissVectorStore
     VectorStore <|.. PostgresVectorStore
 
+    class PeriodExtractor {
+        <<interface>>
+        +extract(question, today) Period
+    }
+    class RuleBasedPeriodExtractor
+    class LlmPeriodExtractor
+    PeriodExtractor <|.. RuleBasedPeriodExtractor
+    PeriodExtractor <|.. LlmPeriodExtractor
+    LlmPeriodExtractor --> BaseChatModel
+
     class IndexingService {
         +index_all() IndexingReport
     }
     class SearchService {
-        +search(question, k) list~SearchResult~
+        +search(question, k, period) list~SearchResult~
     }
     class ChatbotService {
         +ask(question) ChatbotAnswer
@@ -233,6 +203,7 @@ classDiagram
     SearchService --> VectorStore
     ChatbotService --> SearchService
     ChatbotService --> BaseChatModel
+    ChatbotService --> PeriodExtractor
     MetadataService --> VectorStore
 
     class ChatbotRoute {
@@ -253,7 +224,7 @@ classDiagram
 
 | Couche | Composant | Rôle |
 |---|---|---|
-| Modèle | `AgendaEvent`, `Chunk`, `SearchResult`, `ChatbotAnswer`, `SystemMetadata` | objets de données immuables échangés entre couches |
+| Modèle | `AgendaEvent`, `Chunk`, `SearchResult`, `ChatbotAnswer`, `Period`, `SystemMetadata` | objets de données immuables échangés entre couches |
 | Extraction | `ApiAgendaEventSource` | interroge l'API OpenDataSoft (filtre ODSQL, pagination), renvoie les événements un par un (streaming) |
 | | `FileAgendaEventSource` | relit un export JSON local : travail hors ligne, résultats reproductibles |
 | Découpage | `HtmlCleaner` | retire les balises HTML des descriptions, normalise les espaces |
@@ -262,9 +233,11 @@ classDiagram
 | | `MistralEmbedder` | modèle `mistral-embed` via l'API Mistral |
 | Stockage | `FaissVectorStore` | index FAISS en mémoire, sauvegardé dans `data/faiss/` (défaut) |
 | | `PostgresVectorStore` | table PostgreSQL avec l'extension pgvector |
+| Période | `RuleBasedPeriodExtractor` | reconnaît les expressions de dates courantes par des expressions régulières (« demain », « il y a 3 semaines », « samedi dernier », « du 12 au 14 décembre »…), sans LLM (défaut) |
+| | `LlmPeriodExtractor` | demande au LLM la période mentionnée dans la question (JSON `start` / `end`, une borne pouvant manquer), avec la date du jour et les périodes usuelles calculées par le code |
 | Service | `IndexingService` | orchestre extraction → découpage → vectorisation → stockage, par lots de 64 |
-| | `SearchService` | vectorise la question et renvoie les 5 chunks les plus proches |
-| | `ChatbotService` | construit le prompt, appelle le LLM, renvoie réponse + sources |
+| | `SearchService` | vectorise la question et renvoie les 5 chunks les plus proches ; avec une période, filtre 10 candidats sur leurs dates |
+| | `ChatbotService` | trouve la période, construit le prompt (avec la date du jour), appelle le LLM, renvoie réponse + sources + période |
 | | `MetadataService` | décrit la configuration et le contenu de la base |
 | Web | `ChatbotRoute`, `IndexRoute`, `MetadataRoute`, `api.py` | une route par service, assemblées par `api.py` (FastAPI) |
 | Configuration | `config.py` | lit le `.env` et assemble les objets |
@@ -558,11 +531,11 @@ for source in response.json()["sources"]:
 
 | Type | Nombre | Contenu |
 |---|---|---|
-| Unitaires | 196 | chaque couche isolée avec des faux (source, embedder, base, LLM) ; routes testées par de vraies requêtes HTTP (`TestClient`) |
-| Intégration (`-m integration`) | 17 | vraie API Open Agenda, vrai Ollama, vraie base PostgreSQL, vrais LLM |
+| Unitaires | 315 | chaque couche isolée avec des faux (source, embedder, base, LLM) ; routes testées par de vraies requêtes HTTP (`TestClient`) |
+| Intégration (`-m integration`) | 28 | vraie API Open Agenda, vrai Ollama, vraie base PostgreSQL, vrais LLM, période comprise par le LLM |
 | Contrat | 12 × 2 | les mêmes tests sur FAISS et PostgreSQL |
 | Évaluation (`-m evaluation`) | 1 | Ragas sur le jeu de test annoté (§7) |
-| Fonctionnel (`scripts/api_test.py`) | 4 vérifications (5 avec `--rebuild`) | vraies requêtes HTTP sur l'API lancée : `/health`, `/metadata` (base non vide), `/ask` (réponse et sources), `/ask` vide → `422` |
+| Fonctionnel (`scripts/api_test.py`) | 16 vérifications (17 avec `--rebuild`) | vraies requêtes HTTP sur l'API lancée : `/health`, `/metadata` (base non vide), 13 questions `/ask` (musique, famille, patrimoine, dates passées et futures, questions sans réponse), `/ask` vide → `422` |
 
 Vérification manuelle sur l'application réelle (10 décembre 2026) :
 `/rebuild` → `{"events": 2006, "chunks": 2857}` ; un second `/rebuild` lancé
@@ -574,8 +547,22 @@ Sortie de `scripts/api_test.py` sur l'API réelle (11 décembre 2026) :
 ```
 ✅ GET  /health
 ✅ GET  /metadata  2857 chunks, ollama/bge-m3, ollama/qwen2.5:7b, faiss
-✅ POST /ask  « Un concert de jazz à Bièvres ? » → 3 sources, 1re : Concert de jazz
+✅ POST /ask [musique] « Un concert de jazz à Bièvres ? »  3 sources, 1re : Concert de jazz (3.3 s)
+✅ POST /ask [musique] « Un concert en hommage à Bob Marley ? »  3 sources, 1re : GROUNDATION - A TRIBUTE TO BOB MARLEY (3.7 s)
+✅ POST /ask [famille] « Un ciné-concert pour les tout-petits ? »  2 sources, 1re : Bricolo, ciné-concert pour les tout-petits au Théâtre Paul B (Massy) (5.0 s)
+✅ POST /ask [famille] « Une soirée en famille pour observer les étoiles ? »  5 sources, 1re : Nuit des étoiles : conférence et observation du ciel (3.3 s)
+✅ POST /ask [patrimoine] « Peut-on visiter le château de Courances ? »  4 sources, 1re : Visite guidée du château de Courances (5.7 s)
+✅ POST /ask [exposition] « Une exposition sur Pieter Coecke van Aelst ? »  5 sources, 1re : Exposition "(Re)découvrir l'art de Pieter Coecke van Aelst : vierge au perroquet" (3.8 s)
+✅ POST /ask [atelier] « Un atelier pour comprendre comment fonctionne un appareil photo ? »  5 sources, 1re : Fête de la Science - Anatomie d’un appareil photo (3.4 s)
+✅ POST /ask [date] « Quels concerts au Paul B à Massy en janvier 2027 ? »  3 sources, 1re : Pelouse Extended, période 2027-01-01 → 2027-01-31 (6.0 s)
+✅ POST /ask [date] « Un concert ce week-end ? »  1 sources, 1re : So Floyd, From Pompeii To Pulse, période 2026-12-12 → 2026-12-13 (3.8 s)
+✅ POST /ask [date] « Une randonnée la semaine prochaine ? »  3 sources, 1re : Rando-resto — Paris, période 2026-12-14 → 2026-12-20 (6.1 s)
+✅ POST /ask [date] « Un festival de musique à Bièvres le mois dernier ? »  1 sources, 1re : 13e festival « Les musicales d’automne », période 2026-11-01 → 2026-11-30 (5.9 s)
+✅ POST /ask [sans réponse] « Quelle est la capitale du Japon ? »  4 sources, 1re : Capitales du "Musical" - Concert photographique (3.3 s)
+✅ POST /ask [sans réponse] « Où voir Dumbo au cinéma avec des enfants ? »  4 sources, 1re : Visite du théâtre en famille (2.5 s)
 ✅ POST /ask (question vide → 422)
+
+16/16 vérifications réussies
 
 Tout est OK.
 ```
@@ -597,11 +584,18 @@ Tout est OK.
 
 ### 7.1 Jeu de test annoté
 
-- **12 questions** (`tests/evaluation/dataset.json`), couvrant toute la période
+- **18 questions** (`tests/evaluation/dataset.json`), couvrant toute la période
   (juin 2026 → mai 2027) et des thèmes variés : concert, visite de château,
   fouilles archéologiques, astronomie, exposition, atelier, ciné-concert.
-- **2 questions pièges** : une hors sujet (« Quelle est la capitale du
-  Japon ? ») et une hors période (Dumbo au cinéma, février 2026).
+- **6 questions datées**, au passé et au futur : « un concert ce week-end ? »,
+  « quels concerts au Paul B à Massy en janvier ? », « un concert de jazz ce
+  week-end ? » (aucun), « un festival de musique à Bièvres le mois dernier ? »,
+  « la semaine dernière », « le week-end dernier ». Elles se lisent par rapport
+  à une **date de référence fixe** (`reference_date`, jeudi 10 décembre 2026),
+  injectée dans le chatbot : l'évaluation est reproductible.
+- **3 questions pièges** : une hors sujet (« Quelle est la capitale du
+  Japon ? »), une hors période (Dumbo au cinéma, février 2026) et une datée
+  sans réponse (pas de jazz ce week-end).
 - **Méthode d'annotation** : pour chaque question, les événements attendus
   ont été repérés dans `data/events.json` (identifiants `event_uid`), puis la
   réponse de référence a été rédigée à la main à partir de leurs champs
@@ -637,7 +631,26 @@ chunks, empreinte du prompt).
 
 ### 7.3 Résultats — analyse quantitative
 
-Configuration retenue : `qwen2.5:7b`, `bge-m3`, FAISS, `top_k` = 5, juge
+**Essai sur 18 questions** (11 décembre 2026, 12h00 ; `qwen2.5:7b`, `bge-m3`,
+FAISS, `top_k` = 5, juge Thaura) :
+
+| Métrique | 12 thématiques | 6 datées | Ensemble |
+|---|---|---|---|
+| faithfulness | 0,73 | 0,47 | 0,64 |
+| answer_relevancy | 0,66 | 0,68 | 0,67 |
+| context_precision | 0,92 | 0,83 | 0,89 |
+| context_recall | 0,84 | 0,67 | 0,78 |
+| **retrieval_recall** | **1,00** | 0,80 | 0,93 |
+
+L'essai précédent (11h54), avant deux corrections, donnait 0,58 / 0,63 /
+0,82 / 0,71 / 0,87 : « en janvier » était compris comme janvier 2026
+(`retrieval_recall` 0 → 1 après le calcul des mois par le code), et le LLM
+écartait des événements pourtant dans la période (« bien que ses dates ne
+correspondent pas à votre demande ») : une consigne lui demande maintenant de
+ne pas rejuger les dates.
+
+**Essai de référence sur les 12 questions thématiques**, avant la gestion des
+dates. Configuration retenue : `qwen2.5:7b`, `bge-m3`, FAISS, `top_k` = 5, juge
 Thaura (essai du 10 décembre 2026, 12h28) :
 
 | Métrique | Moyenne |
@@ -680,9 +693,35 @@ tendance, avec le même juge.
 Fleury… c'est quand ? » (`context_recall` 0,6) : la réponse cite 3 groupes sur
 4, alors que les 4 événements sont dans les chunks.
 
+**Question datée réussie** — « Quels concerts au Paul B à Massy en
+janvier ? » (date de référence 10 décembre 2026, `retrieval_recall` 1,00) :
+période comprise du 1er au 31 janvier 2027 ; les 3 concerts (Henri Texier
+Essential Quartet, Birds On a Wire, Pelouse Extended) sont cités.
+
+**Limite du LLM sur le passé** — « Une randonnée à Massy le week-end
+dernier ? » (`answer_relevancy` 0) : la période (5-6 décembre) est bien
+comprise et la bonne randonnée (dimanche 6 décembre) est dans les sources,
+mais `qwen2.5:7b` répond qu'aucun événement n'a eu lieu ce week-end-là. La
+recherche a fait sa part ; c'est le raisonnement du modèle sur les dates qui
+échoue.
+
 **Forme pénalisée** — « Un ciné-concert pour les tout-petits ? »
 (`answer_relevancy` 0,54) : réponse juste, mais sous forme de liste
 « Voici les événements… » au lieu d'une phrase directe.
+
+**Période : règles ou LLM** — `scripts/compare_period_extractors.py` pose 41
+questions datées ou non aux deux extracteurs (vendredi 11 décembre 2026) :
+
+| | Règles (défaut) | LLM `qwen2.5:7b` |
+|---|---|---|
+| Périodes justes | **37 / 41** | 33 / 41 |
+| Temps par question | **0,2 ms** | ~4 s |
+
+Les règles échouent seulement sur des formulations libres qu'elles ne
+connaissent pas (« le week-end du 19 décembre », « le réveillon ») ; le LLM se
+trompe dans les calculs (« il y a 3 semaines » compris comme le 28 novembre au
+lieu de la semaine du 20). Les 6 questions datées du jeu Ragas reçoivent la
+même période avec les deux : les résultats ci-dessus valent pour les deux.
 
 ---
 
@@ -691,7 +730,9 @@ Fleury… c'est quand ? » (`context_recall` 0,6) : la réponse cite 3 groupes s
 **Ce qui fonctionne bien**
 
 - recherche sémantique fiable en français : 100 % des événements attendus
-  retrouvés ;
+  retrouvés sur les questions thématiques ;
+- questions datées comprises (« ce week-end », « en janvier », « le mois
+  dernier ») et filtrées sur les dates des événements ;
 - pas d'hallucination sur les questions pièges : le chatbot dit qu'il n'a
   rien trouvé ;
 - réponses sourcées (titre, dates, lieu, lien) et format JSON exploitable ;
@@ -705,16 +746,19 @@ Fleury… c'est quand ? » (`context_recall` 0,6) : la réponse cite 3 groupes s
 | Volumétrie | 2 857 chunks : recherche exacte suffisante ; l'API OpenDataSoft limite une requête à 10 000 résultats |
 | Performance | réponse en plusieurs secondes avec un LLM local ; indexation complète ~1 minute |
 | Coût | nul en local ; Mistral non testé en réel (compte sans crédit) |
-| Couverture thématique | dépend de la qualité des descriptions Open Agenda ; critères (ville, date, âge) traités seulement par la recherche sémantique |
-| Fonctionnel | pas de date du jour, pas d'historique de conversation, `/rebuild` non authentifié |
-| Évaluation | 12 questions ; juge LLM non déterministe |
+| Couverture thématique | dépend de la qualité des descriptions Open Agenda ; critères ville et âge traités seulement par la recherche sémantique |
+| Dates | filtre sur 10 candidats seulement ; événements récurrents filtrés sur leur première et dernière date ; `qwen2.5:7b` raisonne mal sur les dates passées ; formulations libres hors des règles traitées sans date |
+| Fonctionnel | pas d'historique de conversation, `/rebuild` non authentifié |
+| Évaluation | 18 questions ; juge LLM non déterministe |
 
 **Améliorations possibles**
 
-- **Ajout** de filtres extraits de la question (ville, période, âge) appliqués
-  avant la recherche, grâce aux métadonnées déjà stockées ;
-- **Ajout** de la date du jour dans le prompt pour écarter les événements
-  passés ;
+- **Filtre dans la base** (dates, ville, âge) avant la recherche, au lieu de
+  filtrer 10 candidats, et sur les séances des événements récurrents ;
+- **Règles et LLM combinés** pour la période : les règles d'abord, le LLM
+  seulement quand aucune règle ne reconnaît la question ;
+- **Modèle plus gros**, ou réponse construite directement à partir des
+  événements filtrés, pour les questions au passé ;
 - **Amélioration** du prompt pour des réponses complètes et rédigées en
   phrases, mesurée avec Ragas ;
 - **Amélioration** de l'évaluation : jeu de test plus large, juge avec
@@ -745,9 +789,11 @@ Fleury… c'est quand ? » (`context_recall` 0,6) : la réponse cite 3 groupes s
 ├── Dockerfile              image de l'API
 ├── docker-compose.yml      services app (API) et postgres (PostgreSQL + pgvector)
 ├── .env.example            variables de configuration
+├── docs/                   schémas du rapport (architecture en couches)
 ├── scripts/
 │   ├── build_index.sh      construction de l'index (export si besoin, puis indexation)
 │   ├── api_test.py         test fonctionnel de l'API lancée
+│   ├── compare_period_extractors.py  règles ou LLM : périodes justes et temps
 │   └── docker_entrypoint.sh démarrage du conteneur (export, index si vide, API)
 ├── data/
 │   ├── events.json         export brut de l'API (travail hors ligne)
@@ -762,6 +808,7 @@ Fleury… c'est quand ? » (`context_recall` 0,6) : la réponse cite 3 groupes s
 │   ├── chunking/           nettoyage HTML et découpage
 │   ├── embedding/          modèles d'embedding (Ollama, Mistral)
 │   ├── storage/            bases vectorielles (FAISS, PostgreSQL)
+│   ├── period/             période des questions datées (règles, LLM)
 │   ├── service/            indexation, recherche, chatbot, métadonnées
 │   └── web/                routes HTTP
 └── tests/                  même arborescence que puls_events/
@@ -773,7 +820,7 @@ Fleury… c'est quand ? » (`context_recall` 0,6) : la réponse cite 3 groupes s
 | Répertoire | Contenu |
 |---|---|
 | `puls_events/` | code de l'application, une couche par dossier |
-| `scripts/` | scripts de construction de l'index et de test de l'API |
+| `scripts/` | scripts de construction de l'index, de test de l'API et de comparaison des extracteurs de période |
 | `tests/` | tests unitaires, d'intégration (`-m integration`) et d'évaluation (`-m evaluation`) |
 | `data/` | données exportées, index FAISS, résultats d'évaluation |
 

@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import dataclasses
 from dataclasses import dataclass
+from datetime import date
 
 import pandas
 from langchain_core.embeddings import Embeddings
@@ -123,7 +124,8 @@ class EvaluationService:
         collected = []
         for case in cases:
             chatbot_answer = self._chatbot_service.ask(case.question)
-            search_results = self._search_service.search(case.question)
+            # Même période que celle comprise par le chatbot : mêmes chunks.
+            search_results = self._search_service.search(case.question, period=chatbot_answer.period)
 
             contexts = []
             for result in search_results:
@@ -199,10 +201,14 @@ def create_judge_llm(settings: config.Settings, judge_name: str) -> BaseChatMode
     return config.create_chat_model(judge_settings)
 
 
-def create_evaluation_service(settings: config.Settings, judge_name: str) -> EvaluationService:
-    """Assemble l'évaluation avec les vrais composants décrits par les réglages."""
+def create_evaluation_service(settings: config.Settings, judge_name: str, today: date) -> EvaluationService:
+    """Assemble l'évaluation avec les vrais composants décrits par les réglages.
+
+    ``today`` : date du jour vue par le chatbot (celle du jeu de test), pour que
+    « ce week-end » désigne toujours les mêmes jours.
+    """
     return EvaluationService(
-        chatbot_service=config.create_chatbot_service(settings),
+        chatbot_service=config.create_chatbot_service(settings, today=lambda: today),
         search_service=config.create_search_service(settings),
         judge_llm=create_judge_llm(settings, judge_name),
         embedder=config.create_embedder(settings),

@@ -6,17 +6,20 @@ faux (embedder, base vectorielle, LLM) : on vérifie le contrat HTTP (codes,
 JSON, validation), pas la qualité des réponses.
 """
 
+from datetime import date
+
 import pytest
 from fastapi.testclient import TestClient
 
 from puls_events.api import create_app
 from puls_events.chunking import RecursiveTextChunker
-from puls_events.model import Chunk, SearchResult
+from puls_events.model import Chunk, Period, SearchResult
 from puls_events.service import ChatbotService, IndexingService, SearchService
 from puls_events.service.chatbot_service import NO_EVENT_ANSWER
 from tests.fakes import (
     FakeAgendaEventSource,
     FakeEmbedder,
+    FakePeriodExtractor,
     FakeRecordingChatModel,
     FakeVectorStore,
     make_metadata_service,
@@ -69,6 +72,7 @@ def test_ask_returns_answer_and_sources_as_json():
                 "score": 0.83,
             }
         ],
+        "period": None,
     }
 
 
@@ -86,7 +90,7 @@ def test_ask_without_event_found_returns_fixed_answer():
     response = client.post("/ask", json={"question": "Un concert de jazz ?"})
 
     assert response.status_code == 200
-    assert response.json() == {"answer": NO_EVENT_ANSWER, "sources": []}
+    assert response.json() == {"answer": NO_EVENT_ANSWER, "sources": [], "period": None}
 
 
 @pytest.mark.parametrize(
@@ -133,3 +137,21 @@ def test_openapi_documentation_describes_ask():
 
     assert "post" in schema["paths"]["/ask"]
     assert "ChatbotAnswer" in schema["components"]["schemas"]
+
+
+def test_ask_returns_the_understood_period():
+    weekend = Period(date(2026, 12, 12), date(2026, 12, 13))
+    store = FakeVectorStore(search_results=[])  # aucun événement ce week-end
+    chatbot = ChatbotService(
+        SearchService(FakeEmbedder(), store),
+        FakeRecordingChatModel(responses=[]),
+        period_extractor=FakePeriodExtractor(weekend),
+        today=lambda: date(2026, 12, 11),
+    )
+    indexing_service = IndexingService(FakeAgendaEventSource([]), RecursiveTextChunker(), FakeEmbedder(), store)
+    client = TestClient(create_app(chatbot, indexing_service, make_metadata_service(store)))
+
+    response = client.post("/ask", json={"question": "Du jazz ce week-end ?"})
+
+    assert response.status_code == 200
+    assert response.json()["period"] == {"start": "2026-12-12", "end": "2026-12-13"}

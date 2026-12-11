@@ -22,7 +22,7 @@ from datetime import datetime
 import pytest
 
 from puls_events import config
-from tests.evaluation.evaluation_case import load_cases
+from tests.evaluation.evaluation_case import load_cases, load_reference_date
 from tests.evaluation.evaluation_history import HISTORY_FILE, RESULTS_DIRECTORY, run_parameters, save_run
 from tests.evaluation.evaluation_service import METRIC_COLUMNS, create_evaluation_service
 
@@ -32,7 +32,7 @@ def test_evaluate_chatbot_with_ragas():
     settings = config.Settings.from_env()  # lit aussi le .env
     judge_name = os.getenv("RAGAS_LLM", "thaura")
     cases = load_cases()
-    evaluation_service = create_evaluation_service(settings, judge_name)
+    evaluation_service = create_evaluation_service(settings, judge_name, today=load_reference_date())
 
     evaluation_service.check_judge()  # échoue tout de suite si le juge est injoignable
     parameters = run_parameters(settings, judge_name, len(cases))

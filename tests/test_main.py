@@ -6,13 +6,14 @@ résultat.
 """
 
 import json
+from datetime import date
 
 import pytest
 import uvicorn
 from fastapi import FastAPI
 
 from puls_events import config, main
-from puls_events.model import AnswerSource, ChatbotAnswer, Chunk, SearchResult
+from puls_events.model import AnswerSource, ChatbotAnswer, Chunk, Period, SearchResult
 from puls_events.service import IndexingReport
 
 
@@ -175,3 +176,15 @@ def test_unknown_command_exits():
     # argparse affiche l'aide et quitte
     with pytest.raises(SystemExit):
         main.main(["inconnue"])
+
+
+def test_ask_command_prints_the_understood_period(monkeypatch, capsys):
+    class DatedChatbotService:
+        def ask(self, question):
+            return ChatbotAnswer(answer="Rien.", sources=[], period=Period(date(2026, 12, 12), date(2026, 12, 13)))
+
+    monkeypatch.setattr(config, "create_chatbot_service", lambda settings: DatedChatbotService())
+
+    main.main(["ask", "du jazz ce week-end ?"])
+
+    assert "Période comprise : du samedi 12 décembre 2026 au dimanche 13 décembre 2026" in capsys.readouterr().out

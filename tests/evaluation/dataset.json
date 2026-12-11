@@ -1,5 +1,5 @@
 {
-  "description": "Questions de test du chatbot, avec la réponse attendue rédigée à la main (à relire et corriger par un humain). Construit à partir de data/events.json exporté le 2026-12-10 : Essonne, du 1er juin 2026 au 30 juin 2027.",
+  "description": "Questions de test du chatbot, avec la réponse attendue rédigée à la main (à relire et corriger par un humain). Construit à partir de data/events.json exporté le 2026-12-10 : Essonne, du 1er juin 2026 au 30 juin 2027. Les questions datées (« ce week-end », « le mois dernier »…) se lisent par rapport à reference_date (jeudi 10 décembre 2026).",
   "reference_date": "2026-12-10",
   "cases": [
     {
@@ -73,6 +73,42 @@
       "question": "Où voir Dumbo au cinéma avec des enfants ?",
       "reference_answer": "Je n'ai trouvé aucun événement qui corresponde à votre demande : la projection de Dumbo n'est pas dans les événements disponibles.",
       "expected_event_uids": []
+    },
+    {
+      "id": "concert-ce-week-end",
+      "question": "Un concert ce week-end ?",
+      "reference_answer": "Deux concerts ce week-end : Kalika + MDNS le samedi 12 décembre 2026 à 20h30 au Paul B, 6 allée de Québec à Massy (à partir de 23,63 €) ; So Floyd, From Pompeii To Pulse, hommage à Pink Floyd, le dimanche 13 décembre 2026 à 18h30 aux Arènes de Grand Paris Sud, 2 rue Eugène Thomas à Évry (à partir de 49 €).",
+      "expected_event_uids": ["76460031", "55246291"]
+    },
+    {
+      "id": "concerts-massy-janvier",
+      "question": "Quels concerts au Paul B à Massy en janvier ?",
+      "reference_answer": "Au Paul B, 6 allée de Québec à Massy, en janvier 2027 : Henri Texier Essential Quartet le jeudi 7 janvier à 20h30 (à partir de 26,72 €), Birds On a Wire les 12 et 13 janvier (à partir de 29,80 €) et Pelouse Extended le samedi 23 janvier à 20h30 (à partir de 19,52 €).",
+      "expected_event_uids": ["43593603", "91690996", "91017963"]
+    },
+    {
+      "id": "jazz-ce-week-end",
+      "question": "Un concert de jazz ce week-end ?",
+      "reference_answer": "Je n'ai trouvé aucun concert de jazz ce week-end (samedi 12 et dimanche 13 décembre 2026).",
+      "expected_event_uids": []
+    },
+    {
+      "id": "festival-bievres-mois-dernier",
+      "question": "Un festival de musique à Bièvres le mois dernier ?",
+      "reference_answer": "Le 13e festival « Les musicales d'automne », du 7 au 22 novembre 2026, au Centre Ratel, allée des Castors à Bièvres : six concerts dans quatre communes de la vallée de la Bièvre (Bièvres, Palaiseau, Jouy-en-Josas et Verrières-le-Buisson). Plein tarif : 20 €.",
+      "expected_event_uids": ["59217538"]
+    },
+    {
+      "id": "concerts-massy-semaine-derniere",
+      "question": "Quels concerts y avait-il au Paul B à Massy la semaine dernière ?",
+      "reference_answer": "La semaine dernière au Paul B, 6 allée de Québec à Massy : Gildaa + Alma Rechtman le mercredi 2 décembre 2026 à 20h30 et Folie's le samedi 5 décembre 2026 à 20h30, à partir de 23,63 €.",
+      "expected_event_uids": ["55509055", "10623409"]
+    },
+    {
+      "id": "rando-massy-week-end-dernier",
+      "question": "Une randonnée à Massy le week-end dernier ?",
+      "reference_answer": "Rando de groupe « Tours et détours dans Massy », le dimanche 6 décembre 2026 à 9h30 : randonnée en petit groupe entre célibataires, 9,5 km, niveau facile, inscription gratuite sur RandoDate.",
+      "expected_event_uids": ["5496170"]
     }
   ]
 }

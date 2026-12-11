@@ -58,7 +58,7 @@ def create_evaluation_service(search_results, responses) -> EvaluationService:
 def test_dataset_file_is_loaded():
     cases = load_cases()
 
-    assert len(cases) == 12
+    assert len(cases) == 18
     ids = [case.id for case in cases]
     assert len(set(ids)) == len(ids)  # identifiants uniques
     for case in cases:

@@ -1,5 +1,45 @@
 # Puls Events — préparation de la soutenance
 
+## Plan de la présentation (15 minutes)
+
+Consigne : 10 à 15 slides ; objectif et contexte, architecture (conteneur et
+API compris), données et modèles, résultats et évaluation, perspectives, et
+une explication du RAG pour un public non technique.
+
+Présentation : [Puls Events](https://claude.ai/artifact/HvMZCv3QN9LstGEWJB1p8Q).
+La durée de chaque slide est aussi dans ses notes de l'orateur.
+
+Le cœur de la présentation : l'architecture en couches (6), les
+implémentations interchangeables (7) et `config.py`, qui crée et relie les
+objets (8). Chaque slide privilégie un schéma au texte ; le détail est dans
+les notes de l'orateur.
+
+| # | Slide | Schéma | Durée |
+|--:|-------|--------|------:|
+| 1 | Titre | un assistant RAG pour les événements culturels de l'Essonne | 15 s |
+| 2 | Plan | frise de 8 étapes ; étapes 3 et 4 (couches, config.py) en rouge | 20 s |
+| 3 | Objectif | besoin → problème (le LLM seul invente) → mission ; 91, 13 mois, 2 006 événements | 1 min |
+| 4 | Le RAG expliqué simplement | question → chercher → donner → rédiger → réponse sourcée | 1 min |
+| 5 | Données | Open Agenda → extraction → nettoyage → chunking → embedding → index ; 2 006 événements, 2 857 chunks, ~55 s | 1 min |
+| 6 | Architecture en couches | API et console séparées ; service ; storage, embedding, chunking, extraction empilés (extraction en bas) ; modèle transverse sur toute la hauteur | 1 min 30 |
+| 7 | Une interface, plusieurs implémentations | variable du `.env` → interface → implémentations, défaut en rouge (6 lignes) ; faux dans les tests | 1 min |
+| 8 | config.py crée et relie les objets | `.env` → `config.py` → services créés une fois, embedder et base partagés ; extrait de `create_vector_store` | 1 min 15 |
+| 9 | Questions avec une date | comprendre → filtrer → répondre ; règles 37/41 contre LLM 33/41 | 1 min |
+| 10 | Choix des modèles | 4 cartes : retenu contre alternative, avec la mesure qui a tranché | 1 min |
+| 11 | API et Docker | clients → conteneur (4 routes, services) → Ollama sur l'hôte | 45 s |
+| 12 | Évaluation Ragas | 18 questions → chatbot → juge → 5 notes ; barres thématiques / datées | 1 min 30 |
+| 13 | Tests | pyramide : 315 unitaires, 28 intégration, 12 × 2 contrat, 16/16 api_test | 30 s |
+| 14 | Démo | 4 questions : sens, week-end, passé, hors sujet | 1 min 45 |
+| 15 | Perspectives | 5 étapes vers la production ; chaque évolution reste locale grâce aux couches | 1 min |
+|   | **Total** | | **14 min 50** |
+
+**Annexes** (non chronométrées) : FAISS ou PostgreSQL, sortie complète de
+`scripts/api_test.py`, parcours de `POST /ask` couche par couche.
+
+**Avant la soutenance** : lancer l'API (`uv run puls serve` ou
+`docker compose up app`), vérifier avec `uv run python scripts/api_test.py`,
+ouvrir Swagger sur `http://127.0.0.1:8000/docs`.
+
 ## Choix techniques en détail
 
 Le README résume chaque choix en une ligne ; voici ce qu'il faut savoir
@@ -52,6 +92,57 @@ d'événements du serveur.
 `LOG_LEVEL` (`INFO` par défaut). Les logs vont sur `stderr`, les résultats
 sur `stdout` : on peut rediriger l'un sans l'autre.
 
+## Gestion des dates en détail
+
+**Le problème** — « un concert ce week-end ? » : un vecteur ne sait pas ce
+qu'est « ce week-end ». Sans filtre, le 1er résultat est un concert du
+6 octobre, déjà passé.
+
+**Les choix** :
+
+| Choix | Pourquoi |
+|---|---|
+| deux extracteurs interchangeables : règles (défaut) ou LLM (`PERIOD_EXTRACTOR`) | mesurés sur les mêmes 41 questions (tableau ci-dessous) |
+| les règles reconnaissent les expressions courantes par des expressions régulières, sur la question sans accents ni majuscules | justes, instantanées, testables une par une ; une règle de plus = une ligne |
+| avec le LLM, les périodes usuelles sont calculées par le code et données au LLM | `qwen2.5:7b` se trompait dans les calculs : « ce week-end » du 12 au 17 décembre, « la semaine prochaine » du 18 au 24 au lieu du 14 au 20, « en janvier » en janvier 2026 au lieu de 2027 |
+| un mois cité seul = l'année la plus proche | le 10 décembre, « en janvier » = janvier 2027, « en novembre » = novembre 2026 |
+| filtre sur 10 candidats, puis les 5 premiers | simple, rapide, sans changer les bases ; limite assumée (voir ci-dessous) |
+| chevauchement des dates (`début ≤ fin demandée` et `fin ≥ début demandé`) | une exposition d'octobre à janvier a lieu « ce week-end » |
+| le prompt dit au LLM de ne pas rejuger les dates | sinon il écartait des événements pourtant dans la période (« le samedi 5 décembre est après la semaine dernière ») |
+| borne manquante : début = aujourd'hui, fin = `date.max` (31/12/9999) | « à partir du 20 décembre » ou « avant Noël » gardent leur filtre ; `Period` a toujours deux bornes, donc `overlaps` ne teste jamais `None` |
+| réponse illisible du LLM → pas de filtre | mieux vaut une réponse sans filtre qu'aucune réponse |
+| date du jour injectable (`today`) | tests et évaluation reproductibles, à une date fixe |
+| période renvoyée par l'API et affichée par `puls ask` | l'utilisateur voit ce qui a été compris |
+
+**Limites** :
+
+- 10 candidats seulement : « une sortie en famille demain ? » ne trouve rien,
+  alors que 7 événements ont lieu ce jour-là (le premier est au 142e rang du
+  classement sémantique) ; « un concert ce week-end ? » trouve So Floyd mais
+  pas Kalika ;
+- événements récurrents filtrés sur leur première et dernière date : « Contes
+  en couleurs » (septembre 2026 → septembre 2027) correspond à toutes les
+  périodes ;
+- règles : une formulation libre non reconnue (« le week-end du 19 décembre »,
+  « le réveillon ») est traitée comme une question sans date ; avec le LLM,
+  un appel de plus par question (~4 s mesurées).
+
+**Règles ou LLM, mesures** (`scripts/compare_period_extractors.py`, 41
+questions, vendredi 11 décembre 2026) :
+
+| | Règles (`rules`, défaut) | LLM (`llm`, `qwen2.5:7b`) |
+|---|---|---|
+| Périodes justes, sur 41 questions | **37** | 33 |
+| Temps par question | **0,2 ms** | ~4 s |
+| Résultat | toujours le même | change selon la tournure et le prompt |
+| Erreurs | 4 formulations libres hors des règles (« le week-end du 19 décembre », « la semaine du 14 », « le réveillon », « d'ici la fin du mois ») | calculs : « il y a 3 semaines » → 28 novembre, « le week-end prochain » → 14-15 décembre, « samedi dernier » → 2 jours ; une période inventée pour « avant le dîner » |
+
+`api_test.py` passe aussi avec les règles (16/16).
+
+**Prochaine étape** : filtrer dans la base avant la recherche (`WHERE` sur les
+dates avec pgvector, ou un filtre FAISS sur les identifiants), sur les séances
+(`timings`).
+
 ## FAISS ou PostgreSQL ?
 
 Les deux bases sont interchangeables : sur 6 questions, elles renvoient les
@@ -91,7 +182,37 @@ Paramètres enregistrés : modèle du chatbot, modèle juge, embedder, base,
 nombre de chunks (`top_k`), taille des chunks, empreinte du prompt (elle
 change dès que le texte du prompt change) et nombre de questions.
 
-**Constats détaillés** (essai `2026-12-10_12h28`) :
+**Questions datées** (essais du 11 décembre 2026, 18 questions, date de
+référence jeudi 10 décembre) :
+
+| Essai | faithfulness | answer_relevancy | context_precision | context_recall | retrieval_recall |
+|---|---|---|---|---|---|
+| `11h54` : première version | 0,58 | 0,63 | 0,82 | 0,71 | 0,87 |
+| `12h00` : mois calculés par le code, consigne « ne rejuge pas les dates » | 0,64 | 0,67 | 0,89 | 0,78 | 0,93 |
+| `12h00`, 12 questions thématiques seules | 0,73 | 0,66 | 0,92 | 0,84 | 1,00 |
+| `12h00`, 6 questions datées seules | 0,47 | 0,68 | 0,83 | 0,67 | 0,80 |
+
+- **« en janvier »** était compris comme janvier 2026 (`retrieval_recall` 0) :
+  les 12 mois sont maintenant calculés par le code (l'année la plus proche),
+  la question trouve les 3 concerts de janvier 2027 ;
+- **le LLM rejugeait les dates** : « Anatomie d'un appareil photo… bien que
+  ses dates ne correspondent pas à votre demande », pour une question sans
+  date. Consigne ajoutée : ne pas écarter un événement à cause de ses dates ;
+- **limite restante, questions au passé** : « une randonnée à Massy le
+  week-end dernier ? » → la bonne randonnée (dimanche 6 décembre) est dans
+  les sources, mais Qwen répond « elle a eu lieu le dimanche 6 décembre, ce
+  qui est après la période » (5-6 décembre). Une formulation plus insistante
+  du prompt n'y change rien : c'est le raisonnement du modèle 7B sur les
+  dates ;
+- **filtre sur 10 candidats** : « un concert ce week-end ? » trouve So Floyd,
+  pas Kalika ; « la semaine dernière » trouve Folie's, pas Gildaa
+  (`retrieval_recall` 0,5) ;
+- **à surveiller** : `answer_relevancy` des 12 questions thématiques passe de
+  0,80 (10 décembre) à 0,66 depuis l'ajout de la date du jour dans le prompt,
+  au-delà du bruit habituel du juge (~0,1).
+
+**Constats détaillés** (essai `2026-12-10_12h28`, 12 questions, avant la
+gestion des dates) :
 
 | Constat | Explication |
 |---|---|
@@ -199,6 +320,25 @@ erreurs de débit (`429`).
 
 ## Questions probables du jury
 
+**Pourquoi la compréhension des dates n'est-elle pas une couche ?** Elle ne
+sert qu'au `ChatbotService` : c'est un détail de son implémentation, branché
+par une interface (`PeriodExtractor`) pour pouvoir changer de méthode (règles
+ou LLM) et la tester avec un faux. Une couche, elle, est utilisée par plusieurs
+services et suit le chemin des données (extraction, chunking, embedding,
+storage).
+
+**`config.py` crée-t-il des singletons ?** Non : chaque fonction `create_xxx`
+crée un nouvel objet à chaque appel. Les objets partagés sont créés une seule
+fois, par un seul appel : `create_api_services` crée un embedder et une base,
+et les passe à la recherche et à l'indexation. C'est indispensable avec FAISS,
+dont l'index vit en mémoire : `/rebuild` doit remplir l'index que `/ask`
+interroge.
+
+**Comment ajouter une nouvelle base vectorielle ?** Une classe qui hérite de
+`VectorStore` (`add`, `search`, `clear`, `count`), un `case` dans
+`create_vector_store`, une valeur dans le `.env`, et les tests de contrat
+lancés sur la nouvelle classe. Aucun service ne change.
+
 **Pourquoi un LLM, si la recherche trouve déjà les événements ?** La recherche
 renvoie des chunks *qui ressemblent* à la question, pas une réponse : une
 question sur un « concert de jazz » peut ramener un atelier d'éveil musical qui
@@ -246,3 +386,30 @@ réponse, et le LLM prend encore bien plus.
   recherche approximative, beaucoup plus rapide sur des centaines de milliers
   de vecteurs, au prix de résultats parfois légèrement différents de la
   recherche exacte.
+
+**Pourquoi des règles plutôt que le LLM pour les dates ?** Mesuré sur 41
+questions : 37 justes pour les règles, 33 pour `qwen2.5:7b`. Un LLM comprend
+le sens (« il y a 3 semaines » est dans le passé) mais ne calcule pas : il
+prédit une date plausible (le 28 novembre au lieu de la semaine du 20). Les
+règles sont aussi instantanées (0,2 ms contre ~4 s) et donnent toujours le
+même résultat. Le LLM reste disponible (`PERIOD_EXTRACTOR=llm`) : il gagne sur
+les formulations libres (« le réveillon », « la semaine du 14 »).
+
+**Et si la période n'a pas de fin (« à partir du 20 décembre ») ?** Le code
+met `date.max` (31 décembre 9999) ; le LLM renvoie `"end": null`, complété de
+la même façon. Sans début
+(« avant Noël »), on part d'aujourd'hui : on cherche une sortie à venir, pas
+tous les événements depuis 2023. `Period` a donc toujours deux bornes, et le
+test de chevauchement reste le même.
+
+**Pourquoi le chatbot dit-il « rien trouvé » pour le week-end dernier, alors
+que la source est affichée ?** La recherche et le filtre ont trouvé le bon
+événement ; c'est `qwen2.5:7b` qui raisonne mal sur les dates passées. Pistes :
+un modèle plus gros (Mistral, Thaura), ou une réponse construite directement à
+partir des événements filtrés, sans demander au LLM de juger les dates.
+
+**Pourquoi filtrer seulement 10 candidats ?** C'est le plus simple, sans
+toucher aux bases. Limite mesurée : « une sortie en famille demain ? » ne
+trouve rien, alors que 7 événements ont lieu ce jour-là (le premier au 142e
+rang). En production : filtre `WHERE` dans PostgreSQL avant la recherche
+vectorielle.

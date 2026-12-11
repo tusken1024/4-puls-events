@@ -7,15 +7,22 @@ fausse base vectorielle (voir ``tests/fakes.py``) : on choisit à l'avance les
 
 import dataclasses
 import json
+from datetime import date
 
 import pytest
 
 from puls_events.chunking import RecursiveTextChunker
-from puls_events.model import AgendaEvent, AnswerSource, ChatbotAnswer, Chunk, SearchResult
+from puls_events.model import AgendaEvent, AnswerSource, ChatbotAnswer, Chunk, Period, SearchResult
 from puls_events.service import ChatbotService, IndexingService, SearchService
 from puls_events.service.chatbot_service import NO_EVENT_ANSWER
 from puls_events.storage import FaissVectorStore
-from tests.fakes import FakeAgendaEventSource, FakeEmbedder, FakeRecordingChatModel, FakeVectorStore
+from tests.fakes import (
+    FakeAgendaEventSource,
+    FakeEmbedder,
+    FakePeriodExtractor,
+    FakeRecordingChatModel,
+    FakeVectorStore,
+)
 
 JAZZ = SearchResult(
     Chunk(
@@ -202,3 +209,73 @@ def test_index_then_ask_end_to_end_with_faiss():
     assert chatbot_answer.answer == "Le concert de jazz à Évry."
     assert chatbot_answer.sources[0].title == "Concert de jazz"
     assert "Événement 1 :\nTitre : Concert de jazz" in chat_model.prompts[0]
+
+
+FRIDAY = date(2026, 12, 11)
+WEEKEND = Period(date(2026, 12, 12), date(2026, 12, 13))
+JAZZ_SATURDAY = SearchResult(
+    Chunk(
+        "jazz-sat-0",
+        "jazz-sat",
+        "Titre : Jazz du samedi\nDates : samedi 12 décembre",
+        metadata={
+            "title": "Jazz du samedi",
+            "firstdate_begin": "2026-12-12T19:00:00+00:00",
+            "lastdate_end": "2026-12-12T21:00:00+00:00",
+        },
+    ),
+    score=0.8,
+)
+
+
+def create_dated_chatbot(search_results, responses, period):
+    """Chatbot avec un faux extracteur de période et une date du jour fixe (vendredi 11 décembre 2026)."""
+    store = FakeVectorStore(search_results=search_results)
+    chat_model = FakeRecordingChatModel(responses=responses)
+    extractor = FakePeriodExtractor(period)
+    chatbot = ChatbotService(SearchService(FakeEmbedder(), store), chat_model, period_extractor=extractor, today=lambda: FRIDAY)
+    return chatbot, chat_model, extractor
+
+
+def test_extractor_receives_question_and_today():
+    chatbot, _, extractor = create_dated_chatbot([JAZZ_SATURDAY], ["..."], WEEKEND)
+
+    chatbot.ask("Du jazz ce week-end ?")
+
+    assert extractor.calls == [("Du jazz ce week-end ?", FRIDAY)]
+
+
+def test_prompt_contains_today_and_period():
+    chatbot, chat_model, _ = create_dated_chatbot([JAZZ_SATURDAY], ["..."], WEEKEND)
+
+    chatbot_answer = chatbot.ask("Du jazz ce week-end ?")
+
+    prompt = chat_model.prompts[0]
+    assert "Date du jour : vendredi 11 décembre 2026." in prompt
+    assert "Période demandée : du samedi 12 décembre 2026 au dimanche 13 décembre 2026." in prompt
+    assert chatbot_answer.period == WEEKEND
+
+
+def test_prompt_without_period_still_contains_today():
+    chatbot, chat_model, _ = create_dated_chatbot([JAZZ], ["..."], None)
+
+    chatbot_answer = chatbot.ask("Un concert de jazz ?")
+
+    assert "Date du jour : vendredi 11 décembre 2026." in chat_model.prompts[0]
+    assert "Période demandée" not in chat_model.prompts[0]
+    assert chatbot_answer.period is None
+
+
+def test_no_event_during_the_period_gives_fixed_answer_without_llm():
+    # JAZZ n'a pas de dates : écarté par le filtre.
+    chatbot, chat_model, _ = create_dated_chatbot([JAZZ], ["ne doit pas servir"], WEEKEND)
+
+    chatbot_answer = chatbot.ask("Du jazz ce week-end ?")
+
+    assert chatbot_answer.answer == (
+        "Je n'ai trouvé aucun événement correspondant à votre question pendant la période demandée "
+        "(du samedi 12 décembre 2026 au dimanche 13 décembre 2026)."
+    )
+    assert chatbot_answer.sources == []
+    assert chatbot_answer.period == WEEKEND
+    assert chat_model.prompts == []  # le LLM n'a pas été appelé
