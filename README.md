@@ -1,7 +1,9 @@
 # Puls-Events — chatbot RAG des événements culturels
 
 Chatbot qui répond aux questions sur les événements culturels de
-l'Essonne, à partir des données publiques **Open Agenda**.
+l'Essonne, à partir des données publiques **Open Agenda** (jeu OpenDataSoft
+`evenements-publics-openagenda`, du 1er juin 2026 au 30 juin 2027 : 2 006
+événements, 2 857 chunks).
 
 Rapport technique (schémas UML, choix, résultats) :
 [rapport_technique.md](rapport_technique.md).
@@ -15,26 +17,9 @@ et, pour le conteneur, Docker.
 
 ```bash
 uv sync
-```
-
-```bash
-cp .env.example .env
-```
-
-Par défaut, tout tourne en local avec Ollama. Installer une fois les deux modèles :
-
-```bash
-ollama pull bge-m3 && ollama pull qwen2.5:7b
-```
-
-Construire l'index (télécharge les événements s'ils sont absents, puis
-indexe ; `--refresh` pour les retélécharger) :
-
-```bash
-./scripts/build_index.sh
-```
-
-```bash
+cp .env.example .env                           # par défaut, tout tourne en local avec Ollama
+ollama pull bge-m3 && ollama pull qwen2.5:7b   # une seule fois
+./scripts/build_index.sh                       # télécharge les événements si absents, puis indexe (--refresh : retélécharge)
 uv run puls ask "un ciné-concert pour les tout-petits ?"
 ```
 
@@ -86,12 +71,6 @@ Pour une question datée (« ce week-end », « le mois dernier »), la période
 interprétée par des règles en Python (défaut) ou par le LLM (`PERIOD_EXTRACTOR`),
 puis sert à filtrer les chunks. Détails : rapport technique, §2.1 et §7.4.
 
-| Étape du RAG | Ce qui se passe |
-|---|---|
-| **Retrieval** | la question est vectorisée ; la base renvoie les 5 chunks les plus proches (similarité cosinus) |
-| **Augmented** | consignes + événements trouvés + date du jour + question |
-| **Generation** | le LLM écarte les événements hors sujet et rédige la réponse |
-
 ---
 
 ## 3. Architecture en couches
@@ -124,15 +103,12 @@ techniques dans le sens où circulent les données. Le modèle est transverse.
 | Variable du `.env` | Défaut | Autres valeurs | Prérequis |
 |---|---|---|---|
 | `EVENTS_SOURCE` | `file` | `api` | — |
-| `EMBEDDER` | `ollama` (`bge-m3`) | `mistral` | `MISTRAL_API_KEY` |
+| `EMBEDDER` | `ollama` (`bge-m3`) | `mistral` | `MISTRAL_API_KEY` ; changer d'embedder impose de réindexer |
 | `VECTOR_STORE` | `faiss` | `postgres` | `docker compose up -d postgres` |
 | `LLM` | `ollama` (`qwen2.5:7b`) | `mistral`, `thaura` | `MISTRAL_API_KEY` ou `THAURA_API_KEY` |
 | `PERIOD_EXTRACTOR` | `rules` | `llm` | — |
 | `RAGAS_LLM` | `thaura` | `mistral`, `ollama` | juge de l'évaluation (§7) ; `THAURA_API_KEY` |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `WARNING` | — |
-
-> Changer d'embedder impose de relancer `uv run puls index` : les vecteurs de
-> deux modèles ne sont pas comparables.
 
 ---
 
@@ -141,16 +117,9 @@ techniques dans le sens où circulent les données. Le modèle est transverse.
 | Choix | Pourquoi |
 |---|---|
 | **Streaming** des pages de l'API | mémoire limitée à une page, quel que soit le volume |
-| **Chunks de 800 caractères**, overlap de 100, **en-tête répété** (titre, dates, lieu, public, prix) | recherche précise ; chaque chunk garde le contexte de son événement |
-| **Batching** de 64 chunks | moins d'appels à l'embedder |
+| **Chunks de 800 caractères**, **en-tête répété** (titre, dates, lieu, public, prix) | recherche précise ; chaque chunk garde le contexte de son événement |
 | **Ajout atomique** dans la base | une erreur n'ajoute rien |
-| **Prompt strict**, `temperature=0` | pas d'invention, réponses stables |
-| **Réponse structurée** (texte, sources, période) | le client affiche titre, dates et lien |
 | **Route synchrone** (`def`) | FastAPI l'exécute dans un thread : le serveur reste disponible pendant l'appel au LLM |
-| **Date du jour injectable** | tests et évaluation reproductibles |
-
-Données : jeu OpenDataSoft `evenements-publics-openagenda`, Essonne, du
-1er juin 2026 au 30 juin 2027 : 2 006 événements, 2 857 chunks.
 
 ---
 
@@ -168,18 +137,6 @@ Données : jeu OpenDataSoft `evenements-publics-openagenda`, Essonne, du
 curl -X POST http://127.0.0.1:8000/ask \
      -H "Content-Type: application/json" \
      -d '{"question": "Un concert ce week-end ?"}'
-```
-
-```json
-{
-  "answer": "Un concert est prévu ce week-end :\n\n- **So Floyd, From Pompeii To Pulse**\n  - **Dates :** Dimanche 13 décembre 2026, 18h30\n  - **Lieu :** Arènes de Grand Paris Sud, 2, rue Eugène Thomas, 91000 Évry…",
-  "sources": [
-    {"event_uid": "55246291", "title": "So Floyd, From Pompeii To Pulse", "city": "Évry",
-     "daterange": "Dimanche 13 décembre, 18h30",
-     "url": "https://openagenda.com/unidivers-oui-sortir/events/so-floyd-from-pompeii-to-pulse-1287684", "score": 0.605}
-  ],
-  "period": {"start": "2026-12-12", "end": "2026-12-13"}
-}
 ```
 
 Codes : `200` ; `422` si le corps est invalide ou la question vide (le chatbot
@@ -228,7 +185,7 @@ Résultats du 11 décembre 2026 (`qwen2.5:7b`, `bge-m3`, FAISS, juge Thaura) :
 | `context_recall` | recherche : information attendue présente | 0,84 | 0,67 |
 | `retrieval_recall` (sans LLM) | recherche : événements attendus retrouvés | **1,00** | 0,80 |
 
-- **La recherche est le point fort** : tous les événements thématiques attendus sont retrouvés.
-- **Le chatbot n'invente pas** : hors sujet ou hors période, il dit qu'il n'a rien trouvé.
-- **Limite de `qwen2.5:7b` sur le passé** : pour « le week-end dernier », le bon
-  événement est dans les sources, mais le LLM répond qu'il n'a rien trouvé.
+La recherche est le point fort (tous les événements thématiques attendus sont
+retrouvés) et le chatbot n'invente pas ; limite : sur les questions au passé,
+`qwen2.5:7b` répond parfois qu'il n'a rien trouvé alors que le bon événement est
+dans les sources.
