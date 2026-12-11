@@ -1,7 +1,7 @@
 # Rapport technique — Assistant intelligent de recommandation d'événements culturels
 
-**Projet** : Puls-Events, preuve de concept (POC) d'un chatbot RAG
-**Date** : 10 décembre 2026
+**Projet** : Puls-Events, POC d'un chatbot RAG
+**Date** : 11 décembre 2026
 **Dépôt** : voir [README.md](README.md) pour l'installation et les commandes
 
 ---
@@ -20,10 +20,10 @@ les étoiles ? »). Le **RAG** (*Retrieval-Augmented Generation*) combine les
 deux :
 
 1. **Retrieval** : la question est comparée sémantiquement aux événements
-   indexés dans une base vectorielle ;
-2. **Augmented** : les événements trouvés sont placés dans le prompt ;
+   indexés dans une base vectorielle
+2. **Augmented** : les événements trouvés sont placés dans le prompt
 3. **Generation** : le LLM rédige la réponse **uniquement** à partir de ces
-   événements, avec titre, dates, lieu et lien.
+   événements, avec titre, dates, lieu et lien
 
 La recherche apporte les **faits** (à jour, vérifiables), le LLM apporte la
 **compréhension** et la **formulation**.
@@ -31,10 +31,10 @@ La recherche apporte les **faits** (à jour, vérifiables), le LLM apporte la
 **Objectif du POC** — démontrer :
 
 - la **faisabilité technique** : chaîne complète de l'API Open Agenda jusqu'à
-  une API REST, avec des composants interchangeables ;
-- la **valeur métier** : des réponses justes, sourcées, sans invention ;
+  une API REST, avec des composants interchangeables
+- la **valeur métier** : des réponses justes, sourcées, sans invention
 - la **performance mesurée** : évaluation automatisée avec Ragas sur un jeu de
-  test annoté.
+  test annoté
 
 **Périmètre**
 
@@ -80,27 +80,23 @@ Les deux flux partagent **le même embedder** : la question et les chunks
 doivent être vectorisés par le même modèle pour être comparables.
 
 **Questions avec une date** (« un concert ce week-end ? ») : le
-`PeriodExtractor` trouve la période mentionnée dans la question. Deux
-implémentations, choisies par `PERIOD_EXTRACTOR` : des règles écrites en
-Python (défaut) ou le LLM, qui reçoit la date du jour et les périodes usuelles
-calculées par le code. La
-recherche prend alors les 10 chunks les plus proches et ne garde que ceux
-dont l'événement a lieu pendant la période (`firstdate_begin` ≤ fin et
-`lastdate_end` ≥ début), puis les 5 premiers. Une période peut être ouverte :
-« avant Noël » commence aujourd'hui, « à partir du 20 décembre » finit au
-31 décembre 9999 (`date.max`), ce qui garde la même comparaison.
+`PeriodExtractor` (règles en Python par défaut, ou LLM) trouve la période ; la
+recherche prend les 10 chunks les plus proches et garde ceux dont l'événement
+chevauche la période (`firstdate_begin` ≤ fin et `lastdate_end` ≥ début), puis
+les 5 premiers. Une période peut être ouverte : « à partir du 20 décembre »
+finit au 31 décembre 9999 (`date.max`). Comparaison des deux extracteurs : §7.4.
 
 ### 2.2 Architecture en couches
 
 Le code est organisé en couches empilées : chaque couche n'appelle que celle
 du dessous, à travers son interface. On lit le schéma de haut en bas :
 
-- deux **entrées** séparées, l'API REST et la console, sans logique métier ;
-- la couche **service**, qui orchestre indexation, recherche, chatbot et métadonnées ;
+- deux **entrées** séparées, l'API REST et la console, sans logique métier
+- la couche **service**, qui orchestre indexation, recherche, chatbot et métadonnées
 - les **couches techniques**, empilées dans le sens où circulent les données :
   les événements entrent par l'**extraction** (en bas), sont découpés
-  (**chunking**), vectorisés (**embedding**) puis stockés (**storage**) ;
-- le **modèle**, transverse : ses objets de données circulent entre toutes les couches.
+  (**chunking**), vectorisés (**embedding**) puis stockés (**storage**)
+- le **modèle**, transverse : ses objets de données circulent entre toutes les couches
 
 ![Architecture en couches](docs/architecture_couches.svg)
 
@@ -109,19 +105,14 @@ couche : c'est un détail interne du `ChatbotService`, branché lui aussi par
 une interface. `config.py` lit le `.env`, crée chaque implémentation et la
 passe aux constructeurs des services.
 
-| Règle | Conséquence |
-|---|---|
-| Une couche n'appelle que la couche du dessous | les routes ne contiennent aucune logique métier ; les services ne connaissent ni FAISS ni Ollama |
-| Chaque couche technique = une interface + ses implémentations | changer de base, d'embedder ou de source sans toucher aux services |
-| Le modèle est transverse | `AgendaEvent`, `Chunk`, `SearchResult`… sont immuables et partagés, sans dépendre d'aucune autre couche |
-| `config.py` est le seul à connaître les implémentations | tout se règle dans le `.env` ; les tests assemblent les mêmes services avec des faux |
+Conséquences : les services ne connaissent ni FAISS ni Ollama ; changer de
+base, d'embedder ou de source se fait dans le `.env`, sans toucher aux
+services ; les tests assemblent les mêmes services avec des fakes.
 
 ### 2.3 Diagramme de classes (UML)
 
-Chaque couche technique est une **interface** (classe abstraite `abc.ABC`) avec
-une ou plusieurs implémentations. Les services ne connaissent que les
-interfaces ; `config.py` est le seul module qui choisit et assemble les
-implémentations, d'après le fichier `.env`.
+Interfaces (classes abstraites `abc.ABC`) et implémentations ; les flèches
+pleines sont les dépendances reçues par le constructeur.
 
 ```mermaid
 classDiagram
@@ -257,7 +248,7 @@ LangChain est utilisé là où il apporte une abstraction utile :
 La chaîne RAG elle-même (recherche → prompt → `invoke` du LLM) est écrite en
 quelques lignes dans `ChatbotService`, et la base vectorielle passe par notre
 interface `VectorStore`, plutôt que par le `FAISS` de LangChain. Ce choix
-garde chaque étape **lisible et testable séparément** (faux LLM, fausse base),
+garde chaque étape **lisible et testable séparément** (fake LLM, fake base),
 et rend **FAISS et PostgreSQL interchangeables** derrière une même interface,
 vérifiée par des tests de contrat communs.
 
@@ -412,11 +403,14 @@ Tu es l'assistant de Puls-Events. Tu recommandes des événements culturels en E
 
 Consignes :
 1. Réponds UNIQUEMENT à partir des ÉVÉNEMENTS ci-dessous. N'invente aucun événement ni aucune information.
-2. Ignore les événements qui ne correspondent pas à la question.
+2. Ignore les événements qui ne correspondent pas au sujet de la question. N'écarte pas un événement à cause de
+   ses dates : la recherche les a déjà choisis selon la période demandée.
 3. Si aucun événement ne correspond, dis poliment que tu n'as rien trouvé.
 4. Pour chaque événement proposé, indique son titre, ses dates, son lieu et son lien.
 5. Réponds en français, de façon courte et claire.
 
+Date du jour : {today}.
+{period_line}
 ÉVÉNEMENTS :
 {context}
 
@@ -425,16 +419,16 @@ QUESTION :
 ```
 
 `{context}` contient les 5 chunks numérotés, chacun suivi du lien de
-l'événement. Si la base ne renvoie aucun chunk, le LLM n'est pas appelé : une
-réponse fixe est renvoyée.
+l'événement. `{period_line}` n'apparaît que pour une question datée
+(« Période demandée : du samedi 12 au dimanche 13 décembre 2026… »). Si aucun
+chunk n'est trouvé, le LLM n'est pas appelé : une réponse fixe est renvoyée.
 
 **Limites du modèle**
 
-- il ne connaît pas la date du jour : « ce week-end » n'est pas interprété ;
 - il cite parfois une partie seulement des événements pertinents (3 groupes
-  sur 4 pour le concert du Val Fleury) ;
-- il répond parfois sous forme de liste plutôt que par une phrase ;
-- en local, une réponse prend plusieurs secondes (selon le matériel).
+  sur 4 pour le concert du Val Fleury)
+- il répond parfois sous forme de liste plutôt que par une phrase
+- autres limites (dates passées, temps de réponse) : §8
 
 ---
 
@@ -471,7 +465,7 @@ ajouté.
 | `id` (`<uid>-<index>`) | identifiant unique du chunk |
 | `event_uid` | regrouper les chunks d'un même événement (sources sans doublon) |
 | `title`, `city`, `daterange`, `url` | affichage des sources dans la réponse |
-| `firstdate_begin`, `lastdate_end` | dates ISO 8601, pour un futur filtrage par date |
+| `firstdate_begin`, `lastdate_end` | dates ISO 8601, pour le filtre des questions datées |
 | `chunk_index` | position du chunk dans l'événement |
 
 ---
@@ -499,7 +493,8 @@ pendant que la première la remplit.
 
 ```
 POST /ask      {"question": "Un concert de jazz à Bièvres ?"}
-  → 200        {"answer": "...", "sources": [{"event_uid", "title", "city", "daterange", "url", "score"}]}
+  → 200        {"answer": "...", "sources": [{"event_uid", "title", "city", "daterange", "url", "score"}],
+                "period": {"start", "end"} ou null}
 
 POST /rebuild
   → 200        {"events": 2006, "chunks": 2857}
@@ -511,7 +506,7 @@ GET /metadata
                 "llm": "ollama/qwen2.5:7b", "top_k": 5, "chunks": 2857}
 ```
 
-**Exemples d'appel**
+**Exemple d'appel**
 
 ```bash
 curl -X POST http://127.0.0.1:8000/ask \
@@ -519,47 +514,25 @@ curl -X POST http://127.0.0.1:8000/ask \
      -d '{"question": "Un concert de jazz à Bièvres ?"}'
 ```
 
-```python
-import requests
-
-response = requests.post("http://127.0.0.1:8000/ask", json={"question": "Un concert de jazz ?"}, timeout=120)
-for source in response.json()["sources"]:
-    print(source["title"], source["daterange"], source["url"])
-```
-
 **Tests effectués et documentés**
 
 | Type | Nombre | Contenu |
 |---|---|---|
-| Unitaires | 315 | chaque couche isolée avec des faux (source, embedder, base, LLM) ; routes testées par de vraies requêtes HTTP (`TestClient`) |
+| Unitaires | 315 | chaque couche isolée avec des fakes (source, embedder, base, LLM) ; routes testées par de vraies requêtes HTTP (`TestClient`) |
 | Intégration (`-m integration`) | 28 | vraie API Open Agenda, vrai Ollama, vraie base PostgreSQL, vrais LLM, période comprise par le LLM |
 | Contrat | 12 × 2 | les mêmes tests sur FAISS et PostgreSQL |
 | Évaluation (`-m evaluation`) | 1 | Ragas sur le jeu de test annoté (§7) |
 | Fonctionnel (`scripts/api_test.py`) | 16 vérifications (17 avec `--rebuild`) | vraies requêtes HTTP sur l'API lancée : `/health`, `/metadata` (base non vide), 13 questions `/ask` (musique, famille, patrimoine, dates passées et futures, questions sans réponse), `/ask` vide → `422` |
-
-Vérification manuelle sur l'application réelle (10 décembre 2026) :
-`/rebuild` → `{"events": 2006, "chunks": 2857}` ; un second `/rebuild` lancé
-pendant le premier → `409` ; `/ask` « Un concert de jazz à Bièvres ? » → le
-concert du Centre Ratel, avec son lien.
 
 Sortie de `scripts/api_test.py` sur l'API réelle (11 décembre 2026) :
 
 ```
 ✅ GET  /health
 ✅ GET  /metadata  2857 chunks, ollama/bge-m3, ollama/qwen2.5:7b, faiss
-✅ POST /ask [musique] « Un concert de jazz à Bièvres ? »  3 sources, 1re : Concert de jazz (3.3 s)
-✅ POST /ask [musique] « Un concert en hommage à Bob Marley ? »  3 sources, 1re : GROUNDATION - A TRIBUTE TO BOB MARLEY (3.7 s)
 ✅ POST /ask [famille] « Un ciné-concert pour les tout-petits ? »  2 sources, 1re : Bricolo, ciné-concert pour les tout-petits au Théâtre Paul B (Massy) (5.0 s)
-✅ POST /ask [famille] « Une soirée en famille pour observer les étoiles ? »  5 sources, 1re : Nuit des étoiles : conférence et observation du ciel (3.3 s)
-✅ POST /ask [patrimoine] « Peut-on visiter le château de Courances ? »  4 sources, 1re : Visite guidée du château de Courances (5.7 s)
-✅ POST /ask [exposition] « Une exposition sur Pieter Coecke van Aelst ? »  5 sources, 1re : Exposition "(Re)découvrir l'art de Pieter Coecke van Aelst : vierge au perroquet" (3.8 s)
-✅ POST /ask [atelier] « Un atelier pour comprendre comment fonctionne un appareil photo ? »  5 sources, 1re : Fête de la Science - Anatomie d’un appareil photo (3.4 s)
-✅ POST /ask [date] « Quels concerts au Paul B à Massy en janvier 2027 ? »  3 sources, 1re : Pelouse Extended, période 2027-01-01 → 2027-01-31 (6.0 s)
 ✅ POST /ask [date] « Un concert ce week-end ? »  1 sources, 1re : So Floyd, From Pompeii To Pulse, période 2026-12-12 → 2026-12-13 (3.8 s)
-✅ POST /ask [date] « Une randonnée la semaine prochaine ? »  3 sources, 1re : Rando-resto — Paris, période 2026-12-14 → 2026-12-20 (6.1 s)
-✅ POST /ask [date] « Un festival de musique à Bièvres le mois dernier ? »  1 sources, 1re : 13e festival « Les musicales d’automne », période 2026-11-01 → 2026-11-30 (5.9 s)
 ✅ POST /ask [sans réponse] « Quelle est la capitale du Japon ? »  4 sources, 1re : Capitales du "Musical" - Concert photographique (3.3 s)
-✅ POST /ask [sans réponse] « Où voir Dumbo au cinéma avec des enfants ? »  4 sources, 1re : Visite du théâtre en famille (2.5 s)
+…
 ✅ POST /ask (question vide → 422)
 
 16/16 vérifications réussies
@@ -599,18 +572,8 @@ Tout est OK.
 - **Méthode d'annotation** : pour chaque question, les événements attendus
   ont été repérés dans `data/events.json` (identifiants `event_uid`), puis la
   réponse de référence a été rédigée à la main à partir de leurs champs
-  (titre, dates, lieu, prix).
-
-Extrait :
-
-```json
-{
-  "id": "jazz-bievres",
-  "question": "Un concert de jazz à Bièvres ?",
-  "reference_answer": "Un concert de jazz par le trio italien The Cellar Project (…), le vendredi 5 juin 2026 à 20h00 au Centre Ratel, allée des Castors à Bièvres. Réservation conseillée.",
-  "expected_event_uids": ["7169607"]
-}
-```
+  (titre, dates, lieu, prix). Chaque entrée contient `question`,
+  `reference_answer` et `expected_event_uids` ; extraits en §10.1.
 
 ### 7.2 Métriques d'évaluation
 
@@ -642,26 +605,13 @@ FAISS, `top_k` = 5, juge Thaura) :
 | context_recall | 0,84 | 0,67 | 0,78 |
 | **retrieval_recall** | **1,00** | 0,80 | 0,93 |
 
-L'essai précédent (11h54), avant deux corrections, donnait 0,58 / 0,63 /
-0,82 / 0,71 / 0,87 : « en janvier » était compris comme janvier 2026
-(`retrieval_recall` 0 → 1 après le calcul des mois par le code), et le LLM
-écartait des événements pourtant dans la période (« bien que ses dates ne
-correspondent pas à votre demande ») : une consigne lui demande maintenant de
-ne pas rejuger les dates.
+Ragas a servi à corriger deux défauts avant cet essai : « en janvier » compris
+comme janvier 2026 (les mois sont maintenant calculés par le code), et le LLM
+qui écartait des événements pourtant dans la période (consigne 2 du prompt).
 
-**Essai de référence sur les 12 questions thématiques**, avant la gestion des
-dates. Configuration retenue : `qwen2.5:7b`, `bge-m3`, FAISS, `top_k` = 5, juge
-Thaura (essai du 10 décembre 2026, 12h28) :
-
-| Métrique | Moyenne |
-|---|---|
-| faithfulness | 0,77 |
-| answer_relevancy | 0,80 |
-| context_precision | 0,91 |
-| context_recall | 0,88 |
-| **retrieval_recall** | **1,00** |
-
-Comparaisons, une seule variable changée à chaque fois :
+**Comparaisons sur les 12 questions thématiques**, avant la gestion des dates.
+Référence : la configuration retenue (`qwen2.5:7b`, `bge-m3`, FAISS, `top_k` = 5,
+juge Thaura, essai du 10 décembre 2026) ; une seule variable changée à chaque fois :
 
 | Essai | faithfulness | answer_relevancy | context_precision | context_recall | retrieval_recall | Conclusion |
 |---|---|---|---|---|---|---|
@@ -709,7 +659,7 @@ recherche a fait sa part ; c'est le raisonnement du modèle sur les dates qui
 (`answer_relevancy` 0,54) : réponse juste, mais sous forme de liste
 « Voici les événements… » au lieu d'une phrase directe.
 
-**Période : règles ou LLM** — `scripts/compare_period_extractors.py` pose 41
+**Période : règles ou LLM** — `tests/period/compare_period_extractors.py` pose 41
 questions datées ou non aux deux extracteurs (vendredi 11 décembre 2026) :
 
 | | Règles (défaut) | LLM `qwen2.5:7b` |
@@ -730,14 +680,14 @@ même période avec les deux : les résultats ci-dessus valent pour les deux.
 **Ce qui fonctionne bien**
 
 - recherche sémantique fiable en français : 100 % des événements attendus
-  retrouvés sur les questions thématiques ;
+  retrouvés sur les questions thématiques
 - questions datées comprises (« ce week-end », « en janvier », « le mois
-  dernier ») et filtrées sur les dates des événements ;
+  dernier ») et filtrées sur les dates des événements
 - pas d'hallucination sur les questions pièges : le chatbot dit qu'il n'a
-  rien trouvé ;
-- réponses sourcées (titre, dates, lieu, lien) et format JSON exploitable ;
+  rien trouvé
+- réponses sourcées (titre, dates, lieu, lien) et format JSON exploitable
 - architecture modulaire : base, embedder et LLM se changent dans le `.env`,
-  et chaque changement se mesure avec Ragas.
+  et chaque changement se mesure avec Ragas
 
 **Limites du POC**
 
@@ -754,27 +704,29 @@ même période avec les deux : les résultats ci-dessus valent pour les deux.
 **Améliorations possibles**
 
 - **Filtre dans la base** (dates, ville, âge) avant la recherche, au lieu de
-  filtrer 10 candidats, et sur les séances des événements récurrents ;
-- **Règles et LLM combinés** pour la période : les règles d'abord, le LLM
-  seulement quand aucune règle ne reconnaît la question ;
+  filtrer 10 candidats, et sur les séances des événements récurrents
+- **Période par approche hybride** : les règles d'abord ; quand elles ne
+  reconnaissent pas l'expression, le LLM choisit un outil (week-end, dans N
+  jours, fête…) et le code calcule la date (appel d'outils, `bind_tools` de
+  LangChain). Une troisième implémentation de `PeriodExtractor`
 - **Modèle plus gros**, ou réponse construite directement à partir des
-  événements filtrés, pour les questions au passé ;
+  événements filtrés, pour les questions au passé
 - **Amélioration** du prompt pour des réponses complètes et rédigées en
-  phrases, mesurée avec Ragas ;
+  phrases, mesurée avec Ragas
 - **Amélioration** de l'évaluation : jeu de test plus large, juge avec
-  `temperature=0` ;
+  `temperature=0`
 - **Indexation incrémentale** (seulement les événements modifiés) au lieu
-  d'une réindexation complète.
+  d'une réindexation complète
 
 **Passage en production via**
 
 - l'image **Docker** existante, déployée sur un serveur, avec PostgreSQL +
   pgvector comme base partagée (pool de connexions, index HNSW si le volume
-  grandit) et Ollama ou une API de LLM accessible depuis ce serveur ;
+  grandit) et Ollama ou une API de LLM accessible depuis ce serveur
 - une **réindexation planifiée** (quotidienne) via `/rebuild`, protégé par une
-  clé d'API ;
-- un **pipeline CI** qui lance les tests unitaires à chaque modification ;
-- un suivi des temps de réponse et des questions sans résultat (logs).
+  clé d'API
+- un **pipeline CI** qui lance les tests unitaires à chaque modification
+- un suivi des temps de réponse et des questions sans résultat (logs)
 
 ---
 
@@ -789,11 +741,10 @@ même période avec les deux : les résultats ci-dessus valent pour les deux.
 ├── Dockerfile              image de l'API
 ├── docker-compose.yml      services app (API) et postgres (PostgreSQL + pgvector)
 ├── .env.example            variables de configuration
-├── docs/                   schémas du rapport (architecture en couches)
+├── docs/                   schéma des couches, support de soutenance (PowerPoint)
 ├── scripts/
 │   ├── build_index.sh      construction de l'index (export si besoin, puis indexation)
 │   ├── api_test.py         test fonctionnel de l'API lancée
-│   ├── compare_period_extractors.py  règles ou LLM : périodes justes et temps
 │   └── docker_entrypoint.sh démarrage du conteneur (export, index si vide, API)
 ├── data/
 │   ├── events.json         export brut de l'API (travail hors ligne)
@@ -812,16 +763,17 @@ même période avec les deux : les résultats ci-dessus valent pour les deux.
 │   ├── service/            indexation, recherche, chatbot, métadonnées
 │   └── web/                routes HTTP
 └── tests/                  même arborescence que puls_events/
-    ├── fakes.py            faux composants partagés par les tests
+    ├── fakes.py            fakes partagés par les tests
     ├── fixtures/           vraies pages de l'API, anonymisées
+    ├── period/compare_period_extractors.py  règles ou LLM : périodes justes et temps
     └── evaluation/         jeu de test annoté et évaluation Ragas
 ```
 
 | Répertoire | Contenu |
 |---|---|
 | `puls_events/` | code de l'application, une couche par dossier |
-| `scripts/` | scripts de construction de l'index, de test de l'API et de comparaison des extracteurs de période |
-| `tests/` | tests unitaires, d'intégration (`-m integration`) et d'évaluation (`-m evaluation`) |
+| `scripts/` | scripts de construction de l'index et de test de l'API |
+| `tests/` | tests unitaires, d'intégration (`-m integration`) et d'évaluation (`-m evaluation`) ; comparaison des extracteurs de période |
 | `data/` | données exportées, index FAISS, résultats d'évaluation |
 
 ---
@@ -839,11 +791,7 @@ même période avec les deux : les résultats ci-dessus valent pour les deux.
 | Quelle est la capitale du Japon ? | aucun | hors sujet |
 | Où voir Dumbo au cinéma avec des enfants ? | aucun | hors période |
 
-### 10.2 Prompt utilisé
-
-Voir §4 (constante `PROMPT_TEMPLATE` de `puls_events/service/chatbot_service.py`).
-
-### 10.3 Exemple de réponse JSON (`POST /ask`)
+### 10.2 Exemple de réponse JSON (`POST /ask`)
 
 ```json
 {
@@ -857,11 +805,12 @@ Voir §4 (constante `PROMPT_TEMPLATE` de `puls_events/service/chatbot_service.py
       "url": "https://openagenda.com/bievres/events/concert-de-jazz-6252217",
       "score": 0.6586
     }
-  ]
+  ],
+  "period": null
 }
 ```
 
-### 10.4 Extrait de logs (`/rebuild`)
+### 10.3 Extrait de logs (`/rebuild`)
 
 Essai du 10 décembre 2026 : un second `/rebuild` est envoyé 2 secondes après
 le premier.

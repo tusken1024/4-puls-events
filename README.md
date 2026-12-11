@@ -96,7 +96,7 @@ techniques dans le sens où circulent les données. Le modèle est transverse.
 - **Injection par le constructeur** : `config.py` est le **seul** fichier qui
   connaît les implémentations.
 - **Interfaces** `abc.ABC` : une implémentation incomplète ne peut pas être créée.
-- **Tests** : chaque dépendance est remplacée par un faux écrit à la main (`tests/fakes.py`).
+- **Tests** : chaque dépendance est remplacée par un fake écrit à la main (`tests/fakes.py`).
 
 ### Changer d'implémentation
 
@@ -149,7 +149,7 @@ source est indisponible.
 
 | Type | Commande | Nombre | Ce qui est vérifié |
 |---|---|---|---|
-| **Unitaires** | `uv run pytest` | 315 | chaque classe seule, avec des mock |
+| **Unitaires** | `uv run pytest` | 315 | chaque classe seule, avec des fakes |
 | **Intégration** | `uv run pytest -m integration` | 28 | vrais services : Open Agenda, Ollama, Thaura, PostgreSQL de test |
 | **Contrat** | `uv run pytest tests/storage/test_vector_store_contract.py -m ""` | 12 × 2 | mêmes tests sur FAISS et PostgreSQL |
 | **API lancée** | `uv run python scripts/api_test.py` | 16 | requêtes HTTP sur l'API démarrée |

@@ -1,7 +1,7 @@
 # Fichiers JSON de test : réponses OpenDataSoft simulées
 
 Ces deux fichiers sont les réponses que le **faux endpoint** renvoie dans
-`tests/extraction/test_api_agenda_event_source_mock.py`. Ensemble, ils simulent une pagination
+`tests/extraction/test_api_agenda_event_source.py`. Ensemble, ils simulent une pagination
 de 3 événements avec une taille de page de 2 :
 
 | Fichier | Requête simulée | Contenu |
