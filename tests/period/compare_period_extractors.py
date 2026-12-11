@@ -1,6 +1,6 @@
 """Compare les deux extracteurs de période (règles et LLM) sur les mêmes questions.
 
-    uv run python scripts/compare_period_extractors.py
+    uv run python tests/period/compare_period_extractors.py
 
 La date du jour est fixée au vendredi 11 décembre 2026 : les résultats sont
 reproductibles. Le LLM est celui du ``.env`` (Ollama ``qwen2.5:7b`` par défaut) ;

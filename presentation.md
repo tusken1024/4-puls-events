@@ -133,7 +133,7 @@ qu'est « ce week-end ». Sans filtre, le 1er résultat est un concert du
   « le réveillon ») est traitée comme une question sans date ; avec le LLM,
   un appel de plus par question (~4 s mesurées).
 
-**Règles ou LLM, mesures** (`scripts/compare_period_extractors.py`, 41
+**Règles ou LLM, mesures** (`tests/period/compare_period_extractors.py`, 41
 questions, vendredi 11 décembre 2026) :
 
 | | Règles (`rules`, défaut) | LLM (`llm`, `qwen2.5:7b`) |
