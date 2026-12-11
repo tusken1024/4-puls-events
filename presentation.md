@@ -9,32 +9,38 @@ une explication du RAG pour un public non technique.
 Présentation : [Puls Events](https://claude.ai/artifact/HvMZCv3QN9LstGEWJB1p8Q).
 La durée de chaque slide est aussi dans ses notes de l'orateur.
 
-Le cœur de la présentation : l'architecture en couches (6), les
-implémentations interchangeables (7) et `config.py`, qui crée et relie les
-objets (8). Chaque slide privilégie un schéma au texte ; le détail est dans
+Le cœur de la présentation : l'architecture en couches (5), les
+implémentations interchangeables (6) et `config.py`, qui crée et relie les
+objets (7), puis le chemin de l'indexation (8) et d'une question (9), couche par couche. Chaque slide privilégie un schéma au texte ; le détail est dans
 les notes de l'orateur.
 
 | # | Slide | Schéma | Durée |
 |--:|-------|--------|------:|
-| 1 | Titre | un assistant RAG pour les événements culturels de l'Essonne | 15 s |
-| 2 | Plan | frise de 8 étapes ; étapes 3 et 4 (couches, config.py) en rouge | 20 s |
-| 3 | Objectif | besoin → problème (le LLM seul invente) → mission ; 91, 13 mois, 2 006 événements | 1 min |
-| 4 | Le RAG expliqué simplement | question → chercher → donner → rédiger → réponse sourcée | 1 min |
-| 5 | Données | Open Agenda → extraction → nettoyage → chunking → embedding → index ; 2 006 événements, 2 857 chunks, ~55 s | 1 min |
-| 6 | Architecture en couches | API et console séparées ; service ; storage, embedding, chunking, extraction empilés (extraction en bas) ; modèle transverse sur toute la hauteur | 1 min 30 |
-| 7 | Une interface, plusieurs implémentations | variable du `.env` → interface → implémentations, défaut en rouge (6 lignes) ; faux dans les tests | 1 min |
-| 8 | config.py crée et relie les objets | `.env` → `config.py` → services créés une fois, embedder et base partagés ; extrait de `create_vector_store` | 1 min 15 |
-| 9 | Questions avec une date | comprendre → filtrer → répondre ; règles 37/41 contre LLM 33/41 | 1 min |
-| 10 | Choix des modèles | 4 cartes : retenu contre alternative, avec la mesure qui a tranché | 1 min |
-| 11 | API et Docker | clients → conteneur (4 routes, services) → Ollama sur l'hôte | 45 s |
-| 12 | Évaluation Ragas | 18 questions → chatbot → juge → 5 notes ; barres thématiques / datées | 1 min 30 |
-| 13 | Tests | pyramide : 315 unitaires, 28 intégration, 12 × 2 contrat, 16/16 api_test | 30 s |
-| 14 | Démo | 4 questions : sens, week-end, passé, hors sujet | 1 min 45 |
-| 15 | Perspectives | 5 étapes vers la production ; chaque évolution reste locale grâce aux couches | 1 min |
-|   | **Total** | | **14 min 50** |
+| 1 | Titre | « Un Chatbot pour les sorties en Essonne » ; recherche vectorielle, LLM, couches, REST API et dockerisation | 15 s |
+| 2 | Plan | frise de 8 étapes (le RAG d'abord, la démo à la fin) ; étapes 3 à 5 (couches, config.py, indexation et question) en orange | 20 s |
+| 3 | Le RAG expliqué simplement | le besoin (dans les notes), puis question → chercher (similarité cosinus) → augmenter (limiter les hallucinations) → rédiger → réponse sourcée | 1 min |
+| 4 | Données | Open Agenda → extraction paginée → nettoyage → chunking → embedding → storage ; Essonne, 13 mois (6 de passé, 6 à venir), 2 006 événements, 2 857 chunks | 1 min 15 |
+| 5 | Architecture en couches | API et console séparées ; service ; storage, embedding, chunking, extraction empilés (extraction en bas) ; modèle transverse écrit à la verticale, sur toute la hauteur | 1 min 30 |
+| 6 | Une interface, plusieurs implémentations | variable du `.env` → interface → implémentations, défaut en couleur (6 lignes) ; les interfaces rendent les tests simples à écrire | 1 min |
+| 7 | config.py crée et relie les objets | `.env` → `config.py` (settings, factory functions, logging) → ordre de priorité des settings, injection par le constructeur | 1 min 15 |
+| 8 | Indexation, couche par couche | console (`uv run puls index`) → IndexingService (lock, clear store) → source → chunker → embedder → base (ajout atomique) | 1 min |
+| 9 | Une question, couche par couche | question sans date : ChatbotRoute → ChatbotService → SearchService → embedder → base → LLM → ChatbotAnswer | 1 min |
+| 10 | Questions avec une date | interpréter → filtrer → répondre ; règles 37/41 (très rapide) contre LLM 33/41 (lent) | 1 min |
+| 11 | Évaluation Ragas | 18 questions → chatbot → LLM juge (Thaura) → 5 notes ; barres thématiques / datées | 1 min 30 |
+| 12 | Pyramide des tests | 315 unitaires, 28 intégration, 12 × 2 contrat, 16/16 api_test | 30 s |
+| 13 | Démo | 4 questions : sens, randonnée ce week-end, passé, hors sujet | 1 min 45 |
+|   | **Total** | | **13 min 20** |
 
-**Annexes** (non chronométrées) : FAISS ou PostgreSQL, sortie complète de
-`scripts/api_test.py`, parcours de `POST /ask` couche par couche.
+**Annexes** (non chronométrées) : choix des modèles (trois duels mesurés et
+l'arbitre Thaura), API REST et conteneur Docker, perspectives (index à jour,
+dates par approche hybride règles puis appel d'outils, conversation), sortie
+complète de `scripts/api_test.py`.
+
+**Démo** : « Une randonnée ce week-end ? » plutôt qu'un concert. La semaine du
+14 décembre, « ce week-end » devient les 19-20 décembre : aucun concert ces
+jours-là dans les données, mais six randonnées. Pour la question 3, Qwen
+ajoute parfois une remarque inutile sur la période ; pour la question 4, il
+peut citer Tokyo, sans recommander d'événement inventé.
 
 **Avant la soutenance** : lancer l'API (`uv run puls serve` ou
 `docker compose up app`), vérifier avec `uv run python scripts/api_test.py`,
@@ -394,6 +400,14 @@ prédit une date plausible (le 28 novembre au lieu de la semaine du 20). Les
 règles sont aussi instantanées (0,2 ms contre ~4 s) et donnent toujours le
 même résultat. Le LLM reste disponible (`PERIOD_EXTRACTOR=llm`) : il gagne sur
 les formulations libres (« le réveillon », « la semaine du 14 »).
+
+**Pourquoi des outils pour les dates ?** Les règles calculent juste mais
+ratent les formulations libres (« le réveillon », « la semaine du 14 ») ; le
+LLM comprend ces formulations mais se trompe dans les calculs. Avec l'appel
+d'outils (`bind_tools` de LangChain), le LLM ne renvoie pas une date : il
+choisit une fonction et ses paramètres (week-end, dans N jours, mois…), et le
+code l'exécute. Ce serait une troisième implémentation de `PeriodExtractor`
+(`PERIOD_EXTRACTOR=tools`), mesurée avec le même script sur les 41 questions.
 
 **Et si la période n'a pas de fin (« à partir du 20 décembre ») ?** Le code
 met `date.max` (31 décembre 9999) ; le LLM renvoie `"end": null`, complété de
